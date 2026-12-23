@@ -7,7 +7,7 @@ This is the first working version. Sample farms, seeds, listings, and loans are 
 ## What you can do
 
 - **Farm loans.** A farmer submits the amount, purpose, and farm details, then follows the status. An admin reviews the queue and approves or rejects each application.
-- **Seed shop.** Browse crop varieties with price and stock, add bags to a cart, and place an order. Prices are in Nigerian naira.
+- **Seed shop.** Browse crop varieties with price and stock, add bags to a cart, and place an order. Prices are in US dollars.
 - **US farm market.** Browse produce listed by US farmers and place an order. Prices are in US dollars. A US farmer can sign up as a seller, save a farm profile, list products, and see incoming orders.
 - **Accounts.** Farmers, buyers, and sellers sign up and log in. Sessions and orders are stored in Postgres.
 - **Farm contacts.** Farmers and sellers can add a cell phone and optional WhatsApp, Facebook, Instagram, X, and TikTok links. Buyers see those contacts on the public farm profile and listing pages.

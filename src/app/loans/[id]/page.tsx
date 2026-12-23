@@ -3,13 +3,13 @@ import { notFound } from "next/navigation";
 import { PageHeader, SampleBadge, StatusPill } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { query } from "@/lib/db";
-import { formatDate, formatNgn } from "@/lib/format";
+import { formatDate, formatUsd } from "@/lib/format";
 
 export default async function LoanDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser(["farmer"]);
   const { id } = await params;
   const result = await query<{
-    amount_ngn: number; purpose: string; farm_name: string; farm_location: string; farm_size_ha: string;
+    amount_cents: number; purpose: string; farm_name: string; farm_location: string; farm_size_ha: string;
     primary_crop: string; years_farming: number; notes: string; status: string; review_note: string;
     is_sample: boolean; created_at: Date; reviewed_at: Date | null;
   }>("select * from loan_applications where id = $1 and user_id = $2", [id, user.id]);
@@ -19,7 +19,7 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
   return (
     <>
       <p><Link href="/loans">Back to loans</Link></p>
-      <PageHeader title={formatNgn(loan.amount_ngn)} subtitle={loan.purpose} />
+      <PageHeader title={formatUsd(loan.amount_cents)} subtitle={loan.purpose} />
       <div className="meta-row" style={{ marginBottom: 12 }}>
         <StatusPill status={loan.status} />
         <SampleBadge show={loan.is_sample} />

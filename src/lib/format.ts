@@ -1,11 +1,3 @@
-export function formatNgn(amount: number) {
-  return new Intl.NumberFormat("en-NG", {
-    style: "currency",
-    currency: "NGN",
-    maximumFractionDigits: 0,
-  }).format(amount);
-}
-
 export function formatUsd(cents: number) {
   return new Intl.NumberFormat("en-US", {
     style: "currency",
@@ -15,7 +7,7 @@ export function formatUsd(cents: number) {
 
 export function formatDate(value: string | Date) {
   const date = typeof value === "string" ? new Date(value) : value;
-  return new Intl.DateTimeFormat("en-GB", {
+  return new Intl.DateTimeFormat("en-US", {
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -35,3 +27,6 @@ export function statusLabel(status: string) {
   if (status === "cancelled") return "Cancelled";
   return status;
 }
+
+export const LOAN_MIN_DOLLARS = 100;
+export const LOAN_MAX_DOLLARS = 50000;

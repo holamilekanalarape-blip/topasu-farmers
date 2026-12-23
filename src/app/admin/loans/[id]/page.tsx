@@ -4,13 +4,13 @@ import { ReviewForm } from "@/components/forms";
 import { PageHeader, SampleBadge, StatusPill } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { query } from "@/lib/db";
-import { formatDate, formatNgn } from "@/lib/format";
+import { formatDate, formatUsd } from "@/lib/format";
 
 export default async function AdminLoanPage({ params }: { params: Promise<{ id: string }> }) {
   await requireUser(["admin"]);
   const { id } = await params;
   const result = await query<{
-    id: string; amount_ngn: number; purpose: string; farm_name: string; farm_location: string; farm_size_ha: string;
+    id: string; amount_cents: number; purpose: string; farm_name: string; farm_location: string; farm_size_ha: string;
     primary_crop: string; years_farming: number; notes: string; status: string; review_note: string;
     is_sample: boolean; created_at: Date; name: string; email: string; phone: string;
   }>(
@@ -25,7 +25,7 @@ export default async function AdminLoanPage({ params }: { params: Promise<{ id: 
   return (
     <>
       <p><Link href="/admin">Back to review</Link></p>
-      <PageHeader title={loan.name} subtitle={`${formatNgn(loan.amount_ngn)} · ${loan.purpose}`} />
+      <PageHeader title={loan.name} subtitle={`${formatUsd(loan.amount_cents)} · ${loan.purpose}`} />
       <div className="meta-row" style={{ marginBottom: 12 }}>
         <StatusPill status={loan.status} />
         <SampleBadge show={loan.is_sample} />

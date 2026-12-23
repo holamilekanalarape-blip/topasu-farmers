@@ -38,7 +38,7 @@ export function positiveInt(value: string, label: string, min: number, max: numb
   if (!trimmed) return `${label} is required.`;
   if (!/^\d+$/.test(trimmed)) return `${label} must be a whole number.`;
   const number = Number(trimmed);
-  if (number < min || number > max) return `${label} must be between ${min.toLocaleString("en-NG")} and ${max.toLocaleString("en-NG")}.`;
+  if (number < min || number > max) return `${label} must be between ${min.toLocaleString("en-US")} and ${max.toLocaleString("en-US")}.`;
   return "";
 }
 

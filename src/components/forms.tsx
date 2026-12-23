@@ -111,9 +111,9 @@ export function LoanForm() {
     <form action={action} noValidate>
       {state.error ? <p className="form-error" role="alert">{state.error}</p> : null}
       <div className="field">
-        <label htmlFor="amount">Loan amount (₦)</label>
-        <input id="amount" inputMode="numeric" maxLength={7} required aria-invalid={Boolean(state.fieldErrors?.amount)} {...bind("amount")} />
-        <p className="hint">Between ₦50,000 and ₦5,000,000.</p>
+        <label htmlFor="amount">Loan amount ($)</label>
+        <input id="amount" inputMode="numeric" maxLength={5} required aria-invalid={Boolean(state.fieldErrors?.amount)} {...bind("amount")} />
+        <p className="hint">Between $100 and $50,000.</p>
         <FieldError id="amount-error" message={state.fieldErrors?.amount} />
       </div>
       <div className="field">

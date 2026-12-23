@@ -4,7 +4,7 @@ import { addSeedToCartAction } from "@/app/actions";
 import { PageHeader, SampleBadge } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import { query } from "@/lib/db";
-import { formatNgn } from "@/lib/format";
+import { formatUsd } from "@/lib/format";
 
 export default async function SeedDetailPage({
   params,
@@ -16,8 +16,8 @@ export default async function SeedDetailPage({
   const { id } = await params;
   const { error } = await searchParams;
   const result = await query<{
-    id: string; crop: string; variety: string; description: string; price_ngn: number; unit: string; stock: number; accent: string; is_sample: boolean;
-  }>("select id, crop, variety, description, price_ngn, unit, stock, accent, is_sample from seed_products where id = $1", [id]);
+    id: string; crop: string; variety: string; description: string; price_cents: number; unit: string; stock: number; accent: string; is_sample: boolean;
+  }>("select id, crop, variety, description, price_cents, unit, stock, accent, is_sample from seed_products where id = $1", [id]);
   const seed = result.rows[0];
   if (!seed) notFound();
   const user = await getCurrentUser();
@@ -28,7 +28,7 @@ export default async function SeedDetailPage({
       <div className={`swatch swatch-${seed.accent}`} style={{ height: 140, marginBottom: 16 }}>{seed.crop}</div>
       <PageHeader title={seed.variety} subtitle={`${seed.crop} · ${seed.unit}`} />
       <div className="meta-row" style={{ margin: "8px 0 12px" }}>
-        <span className="price">{formatNgn(seed.price_ngn)}</span>
+        <span className="price">{formatUsd(seed.price_cents)}</span>
         <SampleBadge show={seed.is_sample} />
       </div>
       <p>{seed.description}</p>

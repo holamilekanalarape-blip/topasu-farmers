@@ -2,12 +2,12 @@ import Link from "next/link";
 import { SampleBadge, SampleNotice } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import { query } from "@/lib/db";
-import { formatNgn, formatUsd } from "@/lib/format";
+import { formatUsd } from "@/lib/format";
 
 export default async function HomePage() {
   const user = await getCurrentUser();
-  const seeds = await query<{ id: string; crop: string; variety: string; price_ngn: number; unit: string; accent: string; is_sample: boolean }>(
-    "select id, crop, variety, price_ngn, unit, accent, is_sample from seed_products order by crop limit 3",
+  const seeds = await query<{ id: string; crop: string; variety: string; price_cents: number; unit: string; accent: string; is_sample: boolean }>(
+    "select id, crop, variety, price_cents, unit, accent, is_sample from seed_products order by crop limit 3",
   );
   const listings = await query<{ id: string; name: string; price_cents: number; unit: string; farm_name: string; state: string; is_sample: boolean }>(
     `select l.id, l.name, l.price_cents, l.unit, l.is_sample, p.farm_name, p.state
@@ -70,7 +70,7 @@ export default async function HomePage() {
             <Link key={seed.id} className="card product-card" href={`/seeds/${seed.id}`}>
               <div className={`swatch swatch-${seed.accent}`}>{seed.crop}</div>
               <div className="meta-row"><strong>{seed.variety}</strong><SampleBadge show={seed.is_sample} /></div>
-              <span className="price">{formatNgn(seed.price_ngn)}</span>
+              <span className="price">{formatUsd(seed.price_cents)}</span>
               <span className="muted small">{seed.unit}</span>
             </Link>
           ))}
