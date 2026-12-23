@@ -10,6 +10,7 @@ This is the first working version. Sample farms, seeds, listings, and loans are 
 - **Seed shop.** Browse crop varieties with price and stock, add bags to a cart, and place an order. Prices are in Nigerian naira.
 - **US farm market.** Browse produce listed by US farmers and place an order. Prices are in US dollars. A US farmer can sign up as a seller, save a farm profile, list products, and see incoming orders.
 - **Accounts.** Farmers, buyers, and sellers sign up and log in. Sessions and orders are stored in Postgres.
+- **Farm contacts.** Farmers and sellers can add a cell phone and optional WhatsApp, Facebook, Instagram, X, and TikTok links. Buyers see those contacts on the public farm profile and listing pages.
 
 ## Run locally
 
@@ -17,7 +18,7 @@ You need Node.js 20 or newer and Postgres.
 
 ```bash
 npm install
-export DATABASE_URL=postgres://topasu:topasu@127.0.0.1:5432/topasu
+export DATABASE_URL=postgres://USER:PASSWORD@localhost:5432/topasu
 npm run db:setup
 npm run dev
 ```

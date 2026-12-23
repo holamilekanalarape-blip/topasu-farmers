@@ -1,29 +1,36 @@
+import { LIMITS, e164Error } from "./contacts";
+
 export type FieldErrors = Record<string, string>;
 
-export function required(value: string, label: string) {
-  if (!value.trim()) return `${label} is required.`;
+export function lengthError(value: string, label: string, max: number) {
+  if (value.length > max) return `${label} must be ${max} characters or fewer.`;
   return "";
+}
+
+export function required(value: string, label: string, max = 200) {
+  if (!value.trim()) return `${label} is required.`;
+  return lengthError(value, label, max);
 }
 
 export function emailError(value: string) {
   const email = value.trim().toLowerCase();
   if (!email) return "Enter your email address.";
+  const tooLong = lengthError(email, "Email", LIMITS.email);
+  if (tooLong) return tooLong;
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return "Enter a valid email address, like name@example.com.";
   return "";
 }
 
 export function passwordError(value: string) {
   if (!value) return "Enter a password.";
+  if (value.length > LIMITS.password) return `Password must be ${LIMITS.password} characters or fewer.`;
   if (value.length < 8) return "Use at least 8 characters.";
   if (!/[A-Za-z]/.test(value) || !/[0-9]/.test(value)) return "Include at least one letter and one number.";
   return "";
 }
 
 export function phoneError(value: string) {
-  const phone = value.trim();
-  if (!phone) return "Enter a phone number.";
-  if (!/^[+0-9][0-9\s-]{7,18}$/.test(phone)) return "Enter a phone number with 8 to 15 digits.";
-  return "";
+  return e164Error(value, true);
 }
 
 export function positiveInt(value: string, label: string, min: number, max: number) {

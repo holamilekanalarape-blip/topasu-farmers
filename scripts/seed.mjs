@@ -45,6 +45,24 @@ async function rotateSamplePasswords() {
   }
 }
 
+async function syncSampleContacts() {
+  const samples = [
+    ["amina@topasu.demo", "+15550104", "+15550104", "https://www.facebook.com/example.aminafarm", "https://www.instagram.com/example.aminafarm", "https://x.com/exampleamina", "https://www.tiktok.com/@example.aminafarm"],
+    ["james@topasu.demo", "+15550101", "+15550101", "https://www.facebook.com/example.whitakerfarm", "https://www.instagram.com/example.whitakerfarm", "https://x.com/examplewhitaker", "https://www.tiktok.com/@example.whitakerfarm"],
+    ["elena@topasu.demo", "+15550102", "+15550102", "https://www.facebook.com/example.ruizorchards", "https://www.instagram.com/example.ruizorchards", "https://x.com/exampleruiz", "https://www.tiktok.com/@example.ruizorchards"],
+    ["marcus@topasu.demo", "+15550103", "+15550103", "https://www.facebook.com/example.halepotato", "https://www.instagram.com/example.halepotato", "https://x.com/examplehale", "https://www.tiktok.com/@example.halepotato"],
+  ];
+  for (const [email, phone, whatsapp, facebook, instagram, x, tiktok] of samples) {
+    await client.query(
+      `update users
+       set phone = $2, whatsapp = $3, facebook_url = $4, instagram_url = $5, x_url = $6, tiktok_url = $7
+       where email = $1`,
+      [email, phone, whatsapp, facebook, instagram, x, tiktok],
+    );
+  }
+  console.log("seed: sample contacts updated");
+}
+
 async function syncAdminAccount() {
   const configured = process.env.TOPASU_ADMIN_PASSWORD?.trim() ?? "";
   const existing = await client.query("select id from users where email = $1", [ADMIN_EMAIL]);
@@ -90,11 +108,11 @@ try {
 
     const users = await client.query(
       `insert into users (email, password_hash, name, phone, role) values
-        ('amina@topasu.demo', $1, 'Amina Bello', '08031234567', 'farmer'),
-        ('james@topasu.demo', $2, 'James Whitaker', '+15155550148', 'seller'),
-        ('admin@topasu.demo', $3, 'Topasu Staff', '08030000000', 'admin'),
-        ('elena@topasu.demo', $4, 'Elena Ruiz', '+15555550111', 'seller'),
-        ('marcus@topasu.demo', $4, 'Marcus Hale', '+15555550122', 'seller')
+        ('amina@topasu.demo', $1, 'Amina Bello', '+15550104', 'farmer'),
+        ('james@topasu.demo', $2, 'James Whitaker', '+15550101', 'seller'),
+        ('admin@topasu.demo', $3, 'Topasu Staff', '+15550100', 'admin'),
+        ('elena@topasu.demo', $4, 'Elena Ruiz', '+15550102', 'seller'),
+        ('marcus@topasu.demo', $4, 'Marcus Hale', '+15550103', 'seller')
        returning id, email`,
       [farmerHash, sellerHash, adminHash, sampleHash],
     );
@@ -144,7 +162,7 @@ try {
     const order = await client.query(
       `insert into seed_orders
         (user_id, status, total_ngn, delivery_name, delivery_phone, delivery_address, delivery_city, delivery_state, payment_status, is_sample)
-       values ($1, 'placed', 17000, 'Amina Bello', '08031234567', '12 Farm Road', 'Kaduna', 'Kaduna', 'placeholder', true)
+       values ($1, 'placed', 17000, 'Amina Bello', '+15550104', '12 Farm Road', 'Kaduna', 'Kaduna', 'placeholder', true)
        returning id`,
       [byEmail["amina@topasu.demo"]],
     );
@@ -162,6 +180,7 @@ try {
   }
 
   await rotateSamplePasswords();
+  await syncSampleContacts();
   await syncAdminAccount();
 } catch (error) {
   await client.query("rollback").catch(() => {});

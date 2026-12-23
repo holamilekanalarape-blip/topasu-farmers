@@ -18,7 +18,19 @@ export default async function SellerProfilePage() {
       <p><Link href="/sell">Back to seller desk</Link></p>
       <PageHeader title="Farm profile" subtitle="This is what buyers see beside your produce." />
       <div className="card">
-        <SellerProfileForm farmName={row?.farm_name} city={row?.city} stateName={row?.state} bio={row?.bio} />
+        <SellerProfileForm
+          farmName={row?.farm_name}
+          city={row?.city}
+          stateName={row?.state}
+          bio={row?.bio}
+          name={user.name}
+          phone={user.phone}
+          whatsapp={user.whatsapp}
+          facebook={user.facebook_url}
+          instagram={user.instagram_url}
+          x={user.x_url}
+          tiktok={user.tiktok_url}
+        />
       </div>
     </>
   );

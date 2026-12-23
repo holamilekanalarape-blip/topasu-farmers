@@ -3,10 +3,19 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { clearSession, createSession, getCurrentUser, homeFor, requireUser } from "@/lib/auth";
+import { LIMITS, normalizePhone, parseSocial, parseWhatsapp } from "@/lib/contacts";
 import { query, withTransaction } from "@/lib/db";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import {
+  RATE_LIMIT_ERROR,
+  clearLoginAttempts,
+  clientIp,
+  isRateLimited,
+  recordAuthAttempt,
+} from "@/lib/rate-limit";
+import {
   emailError,
+  lengthError,
   passwordError,
   phoneError,
   positiveInt,
@@ -30,30 +39,60 @@ function fail(fieldErrors: FieldErrors, error = "Please fix the highlighted fiel
   return { error, fieldErrors };
 }
 
+function contactFields(form: FormData) {
+  const phone = normalizePhone(text(form, "phone"));
+  const whatsapp = parseWhatsapp(text(form, "whatsapp"));
+  const facebook = parseSocial("facebook", text(form, "facebook"));
+  const instagram = parseSocial("instagram", text(form, "instagram"));
+  const x = parseSocial("x", text(form, "x"));
+  const tiktok = parseSocial("tiktok", text(form, "tiktok"));
+  return {
+    phone,
+    whatsapp: whatsapp.value,
+    facebook: facebook.value,
+    instagram: instagram.value,
+    x: x.value,
+    tiktok: tiktok.value,
+    errors: {
+      phone: phoneError(phone),
+      whatsapp: whatsapp.error,
+      facebook: facebook.error,
+      instagram: instagram.error,
+      x: x.error,
+      tiktok: tiktok.error,
+    } satisfies FieldErrors,
+  };
+}
+
 export async function signupAction(_prev: ActionState, form: FormData): Promise<ActionState> {
   const name = text(form, "name");
   const email = text(form, "email").toLowerCase();
-  const phone = text(form, "phone");
   const password = String(form.get("password") ?? "");
   const role = text(form, "role");
+  const contacts = contactFields(form);
   const fieldErrors: FieldErrors = {
-    name: required(name, "Full name"),
+    name: required(name, "Full name", LIMITS.name),
     email: emailError(email),
-    phone: phoneError(phone),
     password: passwordError(password),
     role: role === "farmer" || role === "seller" ? "" : "Choose whether you are a farmer or a US seller.",
+    ...contacts.errors,
   };
   if (Object.values(fieldErrors).some(Boolean)) return fail(fieldErrors);
+
+  const ip = await clientIp();
+  if (await isRateLimited("signup", ip, email)) return { error: RATE_LIMIT_ERROR };
+  await recordAuthAttempt("signup", ip, email);
 
   const existing = await query("select id from users where email = $1", [email]);
   if (existing.rowCount) return fail({ email: "An account with this email already exists. Log in instead." });
 
   const inserted = await query<{ id: string }>(
-    "insert into users (email, password_hash, name, phone, role) values ($1, $2, $3, $4, $5) returning id",
-    [email, await hashPassword(password), name, phone, role],
+    `insert into users (email, password_hash, name, phone, role, whatsapp, facebook_url, instagram_url, x_url, tiktok_url)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id`,
+    [email, await hashPassword(password), name, contacts.phone, role, contacts.whatsapp, contacts.facebook, contacts.instagram, contacts.x, contacts.tiktok],
   );
   await createSession(inserted.rows[0].id);
-  redirect(role === "seller" ? "/sell/profile" : "/");
+  redirect(role === "seller" ? "/sell/profile" : "/account/profile");
 }
 
 export async function loginAction(_prev: ActionState, form: FormData): Promise<ActionState> {
@@ -61,9 +100,12 @@ export async function loginAction(_prev: ActionState, form: FormData): Promise<A
   const password = String(form.get("password") ?? "");
   const fieldErrors: FieldErrors = {
     email: emailError(email),
-    password: password ? "" : "Enter your password.",
+    password: password ? lengthError(password, "Password", LIMITS.password) : "Enter your password.",
   };
   if (Object.values(fieldErrors).some(Boolean)) return fail(fieldErrors);
+
+  const ip = await clientIp();
+  if (await isRateLimited("login", ip, email)) return { error: RATE_LIMIT_ERROR };
 
   const result = await query<{ id: string; password_hash: string; role: "farmer" | "seller" | "admin" }>(
     "select id, password_hash, role from users where email = $1",
@@ -71,8 +113,10 @@ export async function loginAction(_prev: ActionState, form: FormData): Promise<A
   );
   const user = result.rows[0];
   if (!user || !(await verifyPassword(password, user.password_hash))) {
+    await recordAuthAttempt("login", ip, email);
     return { error: "Email or password is incorrect." };
   }
+  await clearLoginAttempts(ip, email);
   await createSession(user.id);
   const next = safeInternalPath(text(form, "next"));
   redirect(next || homeFor(user.role));
@@ -95,14 +139,14 @@ export async function applyLoanAction(_prev: ActionState, form: FormData): Promi
   const notes = text(form, "notes");
   const fieldErrors: FieldErrors = {
     amount: positiveInt(amount, "Loan amount", 50000, 5000000),
-    purpose: required(purpose, "Purpose"),
-    farmName: required(farmName, "Farm name"),
-    farmLocation: required(farmLocation, "Farm location"),
+    purpose: required(purpose, "Purpose", LIMITS.purpose),
+    farmName: required(farmName, "Farm name", LIMITS.farmName),
+    farmLocation: required(farmLocation, "Farm location", LIMITS.farmLocation),
     farmSize: positiveNumber(farmSize, "Farm size", 0.1, 500),
-    crop: required(crop, "Primary crop"),
+    crop: required(crop, "Primary crop", LIMITS.crop),
     years: positiveInt(years, "Years farming", 0, 80),
   };
-  if (notes.length > 500) fieldErrors.notes = "Keep notes under 500 characters.";
+  if (notes.length > LIMITS.notes) fieldErrors.notes = `Keep notes under ${LIMITS.notes} characters.`;
   if (Object.values(fieldErrors).some(Boolean)) return fail(fieldErrors);
 
   const inserted = await query<{ id: string }>(
@@ -122,6 +166,9 @@ export async function reviewLoanAction(_prev: ActionState, form: FormData): Prom
   const decision = text(form, "decision");
   const note = text(form, "note");
   if (decision !== "approved" && decision !== "rejected") return { error: "Choose approve or reject." };
+  if (note.length > LIMITS.reviewNote) {
+    return fail({ note: `Keep the note under ${LIMITS.reviewNote} characters.` });
+  }
   if (decision === "rejected" && note.length < 4) {
     return fail({ note: "Add a short reason so the farmer knows why the application was rejected." });
   }
@@ -350,18 +397,43 @@ export async function placeMarketOrderAction(_prev: ActionState, form: FormData)
   }
 }
 
+export async function saveContactProfileAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  const user = await requireUser(["farmer", "seller"]);
+  const name = text(form, "name");
+  const contacts = contactFields(form);
+  const fieldErrors: FieldErrors = {
+    name: required(name, "Full name", LIMITS.name),
+    ...contacts.errors,
+  };
+  if (Object.values(fieldErrors).some(Boolean)) return fail(fieldErrors);
+  await query(
+    `update users
+     set name = $1, phone = $2, whatsapp = $3, facebook_url = $4, instagram_url = $5, x_url = $6, tiktok_url = $7
+     where id = $8`,
+    [name, contacts.phone, contacts.whatsapp, contacts.facebook, contacts.instagram, contacts.x, contacts.tiktok, user.id],
+  );
+  revalidatePath("/account");
+  revalidatePath("/account/profile");
+  revalidatePath("/market");
+  return { success: "Contact details saved." };
+}
+
 export async function saveSellerProfileAction(_prev: ActionState, form: FormData): Promise<ActionState> {
   const user = await requireUser(["seller"]);
   const farmName = text(form, "farmName");
   const city = text(form, "city");
   const state = text(form, "state");
   const bio = text(form, "bio");
+  const name = text(form, "name") || user.name;
+  const contacts = contactFields(form);
   const fieldErrors: FieldErrors = {
-    farmName: required(farmName, "Farm name"),
-    city: required(city, "City"),
-    state: required(state, "State"),
+    farmName: required(farmName, "Farm name", LIMITS.farmName),
+    city: required(city, "City", LIMITS.city),
+    state: required(state, "State", LIMITS.region),
+    name: required(name, "Full name", LIMITS.name),
+    ...contacts.errors,
   };
-  if (bio.length > 400) fieldErrors.bio = "Keep the farm story under 400 characters.";
+  if (bio.length > LIMITS.bio) fieldErrors.bio = `Keep the farm story under ${LIMITS.bio} characters.`;
   if (Object.values(fieldErrors).some(Boolean)) return fail(fieldErrors);
   await query(
     `insert into seller_profiles (user_id, farm_name, city, state, bio, updated_at)
@@ -370,8 +442,15 @@ export async function saveSellerProfileAction(_prev: ActionState, form: FormData
      set farm_name = excluded.farm_name, city = excluded.city, state = excluded.state, bio = excluded.bio, updated_at = now()`,
     [user.id, farmName, city, state, bio],
   );
+  await query(
+    `update users
+     set name = $1, phone = $2, whatsapp = $3, facebook_url = $4, instagram_url = $5, x_url = $6, tiktok_url = $7
+     where id = $8`,
+    [name, contacts.phone, contacts.whatsapp, contacts.facebook, contacts.instagram, contacts.x, contacts.tiktok, user.id],
+  );
   revalidatePath("/sell");
   revalidatePath("/market");
+  revalidatePath(`/farms/${user.id}`);
   redirect("/sell");
 }
 
@@ -388,16 +467,16 @@ export async function saveListingAction(_prev: ActionState, form: FormData): Pro
   const unit = text(form, "unit");
   const stock = text(form, "stock");
   const fieldErrors: FieldErrors = {
-    name: required(name, "Product name"),
-    category: required(category, "Category"),
-    description: required(description, "Description"),
+    name: required(name, "Product name", LIMITS.listingName),
+    category: required(category, "Category", LIMITS.category),
+    description: required(description, "Description", LIMITS.description),
     price: "",
-    unit: required(unit, "Unit"),
+    unit: required(unit, "Unit", LIMITS.unit),
     stock: positiveInt(stock, "Stock", 0, 100000),
   };
   const priceNumber = Number(price);
   if (!price || !Number.isFinite(priceNumber) || priceNumber <= 0) fieldErrors.price = "Enter a price greater than zero.";
-  if (description.length > 500) fieldErrors.description = "Keep the description under 500 characters.";
+  if (price.length > 12) fieldErrors.price = "Enter a shorter price.";
   if (Object.values(fieldErrors).some(Boolean)) return fail(fieldErrors);
 
   const cents = Math.round(priceNumber * 100);
@@ -424,16 +503,16 @@ export async function saveListingAction(_prev: ActionState, form: FormData): Pro
 
 function deliveryFields(form: FormData, mode: "nigeria" | "any") {
   const name = text(form, "name");
-  const phone = text(form, "phone");
+  const phone = normalizePhone(text(form, "phone"));
   const address = text(form, "address");
   const city = text(form, "city");
   const region = text(form, "region");
   const fieldErrors: FieldErrors = {
-    name: required(name, "Full name"),
+    name: required(name, "Full name", LIMITS.name),
     phone: phoneError(phone),
-    address: required(address, "Delivery address"),
-    city: required(city, "City"),
-    region: required(region, mode === "nigeria" ? "State" : "State or region"),
+    address: required(address, "Delivery address", LIMITS.address),
+    city: required(city, "City", LIMITS.city),
+    region: required(region, mode === "nigeria" ? "State" : "State or region", LIMITS.region),
   };
   if (Object.values(fieldErrors).some(Boolean)) {
     return { error: fail(fieldErrors), name, phone, address, city, region };
