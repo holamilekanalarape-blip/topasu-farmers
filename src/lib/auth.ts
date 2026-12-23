@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { ensureDatabase, query } from "./db";
+import { safeInternalPath } from "./validate";
 
 export type Role = "farmer" | "seller" | "admin";
 
@@ -42,7 +43,10 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
 
 export async function requireUser(roles?: Role[]) {
   const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  if (!user) {
+    const path = safeInternalPath((await headers()).get("x-topasu-path") ?? "");
+    redirect(path ? `/login?next=${encodeURIComponent(path)}` : "/login");
+  }
   if (roles && !roles.includes(user.role)) redirect(homeFor(user.role));
   return user;
 }

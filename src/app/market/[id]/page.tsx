@@ -6,6 +6,14 @@ import { PageHeader, SampleBadge } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { formatUsd } from "@/lib/format";
+import { isUuid } from "@/lib/ids";
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  if (!isUuid(id)) return { title: "Listing" };
+  const result = await query<{ name: string }>("select name from market_listings where id = $1", [id]);
+  return { title: result.rows[0]?.name ?? "Listing" };
+}
 
 export default async function MarketDetailPage({
   params,
@@ -15,6 +23,7 @@ export default async function MarketDetailPage({
   searchParams: Promise<{ error?: string }>;
 }) {
   const { id } = await params;
+  if (!isUuid(id)) notFound();
   const { error } = await searchParams;
   const result = await query<{
     id: string; name: string; category: string; description: string; price_cents: number; unit: string;

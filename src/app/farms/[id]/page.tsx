@@ -4,9 +4,18 @@ import { ContactLinks } from "@/components/contact-links";
 import { PageHeader, SampleBadge } from "@/components/ui";
 import { query } from "@/lib/db";
 import { formatUsd } from "@/lib/format";
+import { isUuid } from "@/lib/ids";
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  if (!isUuid(id)) return { title: "Farm" };
+  const farm = await query<{ farm_name: string }>("select farm_name from seller_profiles where user_id = $1", [id]);
+  return { title: farm.rows[0]?.farm_name ?? "Farm" };
+}
 
 export default async function FarmProfilePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  if (!isUuid(id)) notFound();
   const farm = await query<{
     user_id: string; farm_name: string; city: string; state: string; bio: string; is_sample: boolean;
     name: string; phone: string; whatsapp: string; facebook_url: string; instagram_url: string; x_url: string; tiktok_url: string;

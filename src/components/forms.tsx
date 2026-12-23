@@ -14,7 +14,7 @@ import {
   type ActionState,
 } from "@/app/actions";
 import { LIMITS } from "@/lib/contacts";
-import { CROPS, LOAN_PURPOSES, MARKET_CATEGORIES, NIGERIAN_STATES, US_STATES } from "@/lib/constants";
+import { CROPS, LOAN_PURPOSES, MARKET_CATEGORIES, US_STATES } from "@/lib/constants";
 
 const initial: ActionState = {};
 
@@ -135,7 +135,7 @@ export function LoanForm() {
         <FieldError id="farmLocation-error" message={state.fieldErrors?.farmLocation} />
       </div>
       <div className="field">
-        <label htmlFor="farmSize">Farm size (hectares)</label>
+        <label htmlFor="farmSize">Farm size (acres)</label>
         <input id="farmSize" inputMode="decimal" maxLength={6} required aria-invalid={Boolean(state.fieldErrors?.farmSize)} {...bind("farmSize")} />
         <FieldError id="farmSize-error" message={state.fieldErrors?.farmSize} />
       </div>
@@ -184,13 +184,9 @@ export function ReviewForm({ id }: { id: string }) {
 
 function DeliveryFields({
   state,
-  regions,
-  regionLabel,
   bind,
 }: {
   state: ActionState;
-  regions?: string[];
-  regionLabel: string;
   bind: (name: string) => {
     name: string;
     value: string;
@@ -207,11 +203,11 @@ function DeliveryFields({
       <div className="field">
         <label htmlFor="phone">Phone</label>
         <input id="phone" type="tel" maxLength={20} required aria-invalid={Boolean(state.fieldErrors?.phone)} {...bind("phone")} />
-        <p className="hint">Use international format, like +15550100.</p>
+        <p className="hint">Use a US number, like +12025550101.</p>
         <FieldError id="phone-error" message={state.fieldErrors?.phone} />
       </div>
       <div className="field">
-        <label htmlFor="address">Delivery address</label>
+        <label htmlFor="address">Street address</label>
         <input id="address" maxLength={LIMITS.address} required aria-invalid={Boolean(state.fieldErrors?.address)} {...bind("address")} />
         <FieldError id="address-error" message={state.fieldErrors?.address} />
       </div>
@@ -221,16 +217,17 @@ function DeliveryFields({
         <FieldError id="city-error" message={state.fieldErrors?.city} />
       </div>
       <div className="field">
-        <label htmlFor="region">{regionLabel}</label>
-        {regions ? (
-          <select id="region" required aria-invalid={Boolean(state.fieldErrors?.region)} {...bind("region")}>
-            <option value="" disabled>Choose {regionLabel.toLowerCase()}</option>
-            {regions.map((region) => <option key={region}>{region}</option>)}
-          </select>
-        ) : (
-          <input id="region" maxLength={LIMITS.region} required aria-invalid={Boolean(state.fieldErrors?.region)} {...bind("region")} />
-        )}
+        <label htmlFor="region">State</label>
+        <select id="region" required aria-invalid={Boolean(state.fieldErrors?.region)} {...bind("region")}>
+          <option value="" disabled>Choose a state</option>
+          {US_STATES.map((region) => <option key={region}>{region}</option>)}
+        </select>
         <FieldError id="region-error" message={state.fieldErrors?.region} />
+      </div>
+      <div className="field">
+        <label htmlFor="zip">ZIP code</label>
+        <input id="zip" inputMode="numeric" autoComplete="postal-code" maxLength={LIMITS.zip} required aria-invalid={Boolean(state.fieldErrors?.zip)} {...bind("zip")} />
+        <FieldError id="zip-error" message={state.fieldErrors?.zip} />
       </div>
     </>
   );
@@ -238,11 +235,11 @@ function DeliveryFields({
 
 export function SeedCheckoutForm({ name, phone }: { name: string; phone: string }) {
   const [state, action, pending] = useActionState(placeSeedOrderAction, initial);
-  const { bind } = useFields({ name, phone, address: "", city: "", region: "" });
+  const { bind } = useFields({ name, phone, address: "", city: "", region: "", zip: "" });
   return (
     <form action={action} noValidate>
       {state.error ? <p className="form-error" role="alert">{state.error}</p> : null}
-      <DeliveryFields state={state} regions={NIGERIAN_STATES} regionLabel="State" bind={bind} />
+      <DeliveryFields state={state} bind={bind} />
       <div className="notice" role="note">
         <p style={{ margin: 0 }}>Payment is a placeholder in this version. No card is charged. Confirming places the order.</p>
       </div>
@@ -253,11 +250,11 @@ export function SeedCheckoutForm({ name, phone }: { name: string; phone: string 
 
 export function MarketCheckoutForm({ name, phone }: { name: string; phone: string }) {
   const [state, action, pending] = useActionState(placeMarketOrderAction, initial);
-  const { bind } = useFields({ name, phone, address: "", city: "", region: "" });
+  const { bind } = useFields({ name, phone, address: "", city: "", region: "", zip: "" });
   return (
     <form action={action} noValidate>
       {state.error ? <p className="form-error" role="alert">{state.error}</p> : null}
-      <DeliveryFields state={state} regionLabel="State or region" bind={bind} />
+      <DeliveryFields state={state} bind={bind} />
       <div className="notice" role="note">
         <p style={{ margin: 0 }}>Payment is a placeholder in this version. No card is charged. The farm sees the order after you confirm.</p>
       </div>
@@ -284,12 +281,12 @@ function ContactFields({
       <div className="field">
         <label htmlFor="phone">Cell phone</label>
         <input id="phone" type="tel" autoComplete="tel" maxLength={20} required={phoneRequired} aria-invalid={Boolean(state.fieldErrors?.phone)} {...bind("phone")} />
-        <p className="hint">Use international format, like +15550100 or +2348012345678.</p>
+        <p className="hint">Use a US number, like +12025550101.</p>
         <FieldError id="phone-error" message={state.fieldErrors?.phone} />
       </div>
       <div className="field">
         <label htmlFor="whatsapp">WhatsApp (optional)</label>
-        <input id="whatsapp" maxLength={LIMITS.social} placeholder="+15550100 or https://wa.me/15550100" aria-invalid={Boolean(state.fieldErrors?.whatsapp)} {...bind("whatsapp")} />
+        <input id="whatsapp" maxLength={LIMITS.social} placeholder="+12025550101 or https://wa.me/12025550101" aria-invalid={Boolean(state.fieldErrors?.whatsapp)} {...bind("whatsapp")} />
         <FieldError id="whatsapp-error" message={state.fieldErrors?.whatsapp} />
       </div>
       <div className="field">

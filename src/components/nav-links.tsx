@@ -31,7 +31,7 @@ function itemsFor(role: Role | null): Item[] {
     { href: "/seeds", label: "Seeds", icon: "seed", match: ["/seeds", "/cart", "/checkout", "/orders"] },
     { href: "/market", label: "Market", icon: "market", match: ["/market"] },
     { href: "/loans", label: "Loans", icon: "loan", match: ["/loans"] },
-    { href: role ? "/account" : "/login", label: role ? "Account" : "Log in", icon: "user", match: ["/account", "/login", "/signup"] },
+    { href: role ? "/account" : "/login", label: role ? "Account" : "Log in", icon: "user", match: role ? ["/account"] : ["/login"] },
   ];
 }
 

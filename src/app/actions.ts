@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { clearSession, createSession, getCurrentUser, homeFor, requireUser } from "@/lib/auth";
 import { LIMITS, normalizePhone, parseSocial, parseWhatsapp } from "@/lib/contacts";
+import { CROPS, LOAN_PURPOSES, MARKET_CATEGORIES, US_STATES } from "@/lib/constants";
 import { LOAN_MAX_DOLLARS, LOAN_MIN_DOLLARS } from "@/lib/format";
+import { isUuid } from "@/lib/ids";
 import { query, withTransaction } from "@/lib/db";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import {
@@ -15,6 +17,7 @@ import {
   recordAuthAttempt,
 } from "@/lib/rate-limit";
 import {
+  allowedValue,
   emailError,
   lengthError,
   passwordError,
@@ -23,6 +26,7 @@ import {
   positiveNumber,
   required,
   safeInternalPath,
+  zipError,
   type FieldErrors,
 } from "@/lib/validate";
 
@@ -85,7 +89,9 @@ export async function signupAction(_prev: ActionState, form: FormData): Promise<
   await recordAuthAttempt("signup", ip, email);
 
   const existing = await query("select id from users where email = $1", [email]);
-  if (existing.rowCount) return fail({ email: "An account with this email already exists. Log in instead." });
+  if (existing.rowCount) {
+    return { error: "We could not create an account with those details. Try logging in, or use a different email." };
+  }
 
   const inserted = await query<{ id: string }>(
     `insert into users (email, password_hash, name, phone, role, whatsapp, facebook_url, instagram_url, x_url, tiktok_url)
@@ -117,7 +123,7 @@ export async function loginAction(_prev: ActionState, form: FormData): Promise<A
     await recordAuthAttempt("login", ip, email);
     return { error: "Email or password is incorrect." };
   }
-  await clearLoginAttempts(ip, email);
+  await clearLoginAttempts(email);
   await createSession(user.id);
   const next = safeInternalPath(text(form, "next"));
   redirect(next || homeFor(user.role));
@@ -143,16 +149,17 @@ export async function applyLoanAction(_prev: ActionState, form: FormData): Promi
     purpose: required(purpose, "Purpose", LIMITS.purpose),
     farmName: required(farmName, "Farm name", LIMITS.farmName),
     farmLocation: required(farmLocation, "Farm location", LIMITS.farmLocation),
-    farmSize: positiveNumber(farmSize, "Farm size", 0.1, 500),
-    crop: required(crop, "Primary crop", LIMITS.crop),
+    farmSize: positiveNumber(farmSize, "Farm size", 0.1, 5000),
+    crop: required(crop, "Primary crop", LIMITS.crop) || allowedValue(crop, CROPS, "crop"),
     years: positiveInt(years, "Years farming", 0, 80),
   };
+  if (!fieldErrors.purpose) fieldErrors.purpose = allowedValue(purpose, LOAN_PURPOSES, "purpose");
   if (notes.length > LIMITS.notes) fieldErrors.notes = `Keep notes under ${LIMITS.notes} characters.`;
   if (Object.values(fieldErrors).some(Boolean)) return fail(fieldErrors);
 
   const inserted = await query<{ id: string }>(
     `insert into loan_applications
-      (user_id, amount_cents, purpose, farm_name, farm_location, farm_size_ha, primary_crop, years_farming, notes)
+      (user_id, amount_cents, purpose, farm_name, farm_location, farm_size_acres, primary_crop, years_farming, notes)
      values ($1,$2,$3,$4,$5,$6,$7,$8,$9)
      returning id`,
     [user.id, Number(amount) * 100, purpose, farmName, farmLocation, Number(farmSize), crop, Number(years), notes],
@@ -164,6 +171,7 @@ export async function applyLoanAction(_prev: ActionState, form: FormData): Promi
 export async function reviewLoanAction(_prev: ActionState, form: FormData): Promise<ActionState> {
   const admin = await requireUser(["admin"]);
   const id = text(form, "id");
+  if (!isUuid(id)) return { error: "This application is no longer waiting for review." };
   const decision = text(form, "decision");
   const note = text(form, "note");
   if (decision !== "approved" && decision !== "rejected") return { error: "Choose approve or reject." };
@@ -192,7 +200,8 @@ export async function addSeedToCartAction(form: FormData) {
   if (!user) redirect("/login?next=/seeds");
   if (user.role !== "farmer") redirect("/seeds");
   const productId = text(form, "productId");
-  const quantity = Math.max(1, Number(text(form, "quantity") || "1"));
+  const quantity = Number(text(form, "quantity") || "1");
+  if (!isUuid(productId) || !Number.isInteger(quantity) || quantity < 1 || quantity > 1000) redirect("/seeds");
   const product = await query<{ stock: number }>("select stock from seed_products where id = $1", [productId]);
   if (!product.rows[0]) redirect("/seeds");
   if (product.rows[0].stock < 1) redirect(`/seeds/${productId}?error=stock`);
@@ -212,6 +221,7 @@ export async function updateSeedCartAction(form: FormData) {
   const user = await requireUser(["farmer"]);
   const productId = text(form, "productId");
   const quantity = Number(text(form, "quantity"));
+  if (!isUuid(productId)) return;
   if (!Number.isInteger(quantity) || quantity < 1) {
     await query("delete from seed_cart_items where user_id = $1 and product_id = $2", [user.id, productId]);
   } else {
@@ -232,7 +242,7 @@ export async function updateSeedCartAction(form: FormData) {
 
 export async function placeSeedOrderAction(_prev: ActionState, form: FormData): Promise<ActionState> {
   const user = await requireUser(["farmer"]);
-  const delivery = deliveryFields(form, "nigeria");
+  const delivery = deliveryFields(form);
   if (delivery.error) return delivery.error;
 
   try {
@@ -260,10 +270,10 @@ export async function placeSeedOrderAction(_prev: ActionState, form: FormData): 
       const total = cart.rows.reduce((sum, item) => sum + item.price_cents * item.quantity, 0);
       const order = await client.query<{ id: string }>(
         `insert into seed_orders
-          (user_id, total_cents, delivery_name, delivery_phone, delivery_address, delivery_city, delivery_state, payment_status)
-         values ($1,$2,$3,$4,$5,$6,$7,'placeholder')
+          (user_id, total_cents, delivery_name, delivery_phone, delivery_address, delivery_city, delivery_state, delivery_zip, payment_status)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,'placeholder')
          returning id`,
-        [user.id, total, delivery.name, delivery.phone, delivery.address, delivery.city, delivery.region],
+        [user.id, total, delivery.name, delivery.phone, delivery.address, delivery.city, delivery.region, delivery.zip],
       );
       for (const item of cart.rows) {
         await client.query(
@@ -292,7 +302,8 @@ export async function addMarketToCartAction(form: FormData) {
   if (!user) redirect("/login?next=/market");
   if (user.role !== "farmer") redirect("/market");
   const listingId = text(form, "listingId");
-  const quantity = Math.max(1, Number(text(form, "quantity") || "1"));
+  const quantity = Number(text(form, "quantity") || "1");
+  if (!isUuid(listingId) || !Number.isInteger(quantity) || quantity < 1 || quantity > 1000) redirect("/market");
   const listing = await query<{ stock: number; active: boolean }>(
     "select stock, active from market_listings where id = $1",
     [listingId],
@@ -314,6 +325,7 @@ export async function updateMarketCartAction(form: FormData) {
   const user = await requireUser(["farmer"]);
   const listingId = text(form, "listingId");
   const quantity = Number(text(form, "quantity"));
+  if (!isUuid(listingId)) return;
   if (!Number.isInteger(quantity) || quantity < 1) {
     await query("delete from market_cart_items where user_id = $1 and listing_id = $2", [user.id, listingId]);
   } else {
@@ -334,7 +346,7 @@ export async function updateMarketCartAction(form: FormData) {
 
 export async function placeMarketOrderAction(_prev: ActionState, form: FormData): Promise<ActionState> {
   const user = await requireUser(["farmer"]);
-  const delivery = deliveryFields(form, "any");
+  const delivery = deliveryFields(form);
   if (delivery.error) return delivery.error;
 
   try {
@@ -369,10 +381,10 @@ export async function placeMarketOrderAction(_prev: ActionState, form: FormData)
       const total = cart.rows.reduce((sum, item) => sum + item.price_cents * item.quantity, 0);
       const order = await client.query<{ id: string }>(
         `insert into market_orders
-          (buyer_id, total_cents, delivery_name, delivery_phone, delivery_address, delivery_city, delivery_region, payment_status)
-         values ($1,$2,$3,$4,$5,$6,$7,'placeholder')
+          (buyer_id, total_cents, delivery_name, delivery_phone, delivery_address, delivery_city, delivery_region, delivery_zip, payment_status)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,'placeholder')
          returning id`,
-        [user.id, total, delivery.name, delivery.phone, delivery.address, delivery.city, delivery.region],
+        [user.id, total, delivery.name, delivery.phone, delivery.address, delivery.city, delivery.region, delivery.zip],
       );
       for (const item of cart.rows) {
         const location = [item.city, item.state].filter(Boolean).join(", ");
@@ -430,7 +442,7 @@ export async function saveSellerProfileAction(_prev: ActionState, form: FormData
   const fieldErrors: FieldErrors = {
     farmName: required(farmName, "Farm name", LIMITS.farmName),
     city: required(city, "City", LIMITS.city),
-    state: required(state, "State", LIMITS.region),
+    state: required(state, "State", LIMITS.region) || allowedValue(state, US_STATES, "state"),
     name: required(name, "Full name", LIMITS.name),
     ...contacts.errors,
   };
@@ -461,6 +473,7 @@ export async function saveListingAction(_prev: ActionState, form: FormData): Pro
   if (!profile.rowCount) return { error: "Save your farm profile before listing produce." };
 
   const id = text(form, "id");
+  if (id && !isUuid(id)) return { error: "That listing could not be updated." };
   const name = text(form, "name");
   const category = text(form, "category");
   const description = text(form, "description");
@@ -469,7 +482,7 @@ export async function saveListingAction(_prev: ActionState, form: FormData): Pro
   const stock = text(form, "stock");
   const fieldErrors: FieldErrors = {
     name: required(name, "Product name", LIMITS.listingName),
-    category: required(category, "Category", LIMITS.category),
+    category: required(category, "Category", LIMITS.category) || allowedValue(category, MARKET_CATEGORIES, "category"),
     description: required(description, "Description", LIMITS.description),
     price: "",
     unit: required(unit, "Unit", LIMITS.unit),
@@ -477,6 +490,7 @@ export async function saveListingAction(_prev: ActionState, form: FormData): Pro
   };
   const priceNumber = Number(price);
   if (!price || !Number.isFinite(priceNumber) || priceNumber <= 0) fieldErrors.price = "Enter a price greater than zero.";
+  if (priceNumber > 10000) fieldErrors.price = "Enter a price of $10,000 or less.";
   if (price.length > 12) fieldErrors.price = "Enter a shorter price.";
   if (Object.values(fieldErrors).some(Boolean)) return fail(fieldErrors);
 
@@ -502,21 +516,23 @@ export async function saveListingAction(_prev: ActionState, form: FormData): Pro
   redirect("/sell");
 }
 
-function deliveryFields(form: FormData, mode: "nigeria" | "any") {
+function deliveryFields(form: FormData) {
   const name = text(form, "name");
   const phone = normalizePhone(text(form, "phone"));
   const address = text(form, "address");
   const city = text(form, "city");
   const region = text(form, "region");
+  const zip = text(form, "zip");
   const fieldErrors: FieldErrors = {
     name: required(name, "Full name", LIMITS.name),
     phone: phoneError(phone),
-    address: required(address, "Delivery address", LIMITS.address),
+    address: required(address, "Street address", LIMITS.address),
     city: required(city, "City", LIMITS.city),
-    region: required(region, mode === "nigeria" ? "State" : "State or region", LIMITS.region),
+    region: required(region, "State", LIMITS.region) || allowedValue(region, US_STATES, "state"),
+    zip: zipError(zip),
   };
   if (Object.values(fieldErrors).some(Boolean)) {
-    return { error: fail(fieldErrors), name, phone, address, city, region };
+    return { error: fail(fieldErrors), name, phone, address, city, region, zip };
   }
-  return { error: null, name, phone, address, city, region };
+  return { error: null, name, phone, address, city, region, zip };
 }

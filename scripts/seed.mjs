@@ -47,10 +47,10 @@ async function rotateSamplePasswords() {
 
 async function syncSampleContacts() {
   const samples = [
-    ["amina@topasu.demo", "+15550104", "+15550104", "https://www.facebook.com/example.aminafarm", "https://www.instagram.com/example.aminafarm", "https://x.com/exampleamina", "https://www.tiktok.com/@example.aminafarm"],
-    ["james@topasu.demo", "+15550101", "+15550101", "https://www.facebook.com/example.whitakerfarm", "https://www.instagram.com/example.whitakerfarm", "https://x.com/examplewhitaker", "https://www.tiktok.com/@example.whitakerfarm"],
-    ["elena@topasu.demo", "+15550102", "+15550102", "https://www.facebook.com/example.ruizorchards", "https://www.instagram.com/example.ruizorchards", "https://x.com/exampleruiz", "https://www.tiktok.com/@example.ruizorchards"],
-    ["marcus@topasu.demo", "+15550103", "+15550103", "https://www.facebook.com/example.halepotato", "https://www.instagram.com/example.halepotato", "https://x.com/examplehale", "https://www.tiktok.com/@example.halepotato"],
+    ["amina@topasu.demo", "+12025550104", "+12025550104", "https://www.facebook.com/example.aminafarm", "https://www.instagram.com/example.aminafarm", "https://x.com/exampleamina", "https://www.tiktok.com/@example.aminafarm"],
+    ["james@topasu.demo", "+12025550101", "+12025550101", "https://www.facebook.com/example.whitakerfarm", "https://www.instagram.com/example.whitakerfarm", "https://x.com/examplewhitaker", "https://www.tiktok.com/@example.whitakerfarm"],
+    ["elena@topasu.demo", "+12025550102", "+12025550102", "https://www.facebook.com/example.ruizorchards", "https://www.instagram.com/example.ruizorchards", "https://x.com/exampleruiz", "https://www.tiktok.com/@example.ruizorchards"],
+    ["marcus@topasu.demo", "+12025550103", "+12025550103", "https://www.facebook.com/example.halepotato", "https://www.instagram.com/example.halepotato", "https://x.com/examplehale", "https://www.tiktok.com/@example.halepotato"],
   ];
   for (const [email, phone, whatsapp, facebook, instagram, x, tiktok] of samples) {
     await client.query(
@@ -64,26 +64,58 @@ async function syncSampleContacts() {
 }
 
 async function syncSampleUsdPrices() {
-  const prices = [
-    ["SAMMAZ 15", 1800],
-    ["FARO 44", 2200],
-    ["IT99K-573-1-1", 1200],
-    ["Roma VF", 800],
-    ["Nsukka Yellow", 700],
-    ["TGX 1448-2E", 1600],
-    ["SAMNUT 24", 2000],
-    ["CSR-01", 1400],
+  const catalogue = [
+    ["SAMMAZ 15", "Corn", "Pioneer P1197", "Full-season corn hybrid for grain. One 80,000-kernel bag plants about 2.5 acres. Sample catalogue item.", 28900, "80,000-kernel bag", "gold"],
+    ["Pioneer P1197", "Corn", "Pioneer P1197", "Full-season corn hybrid for grain. One 80,000-kernel bag plants about 2.5 acres. Sample catalogue item.", 28900, "80,000-kernel bag", "gold"],
+    ["FARO 44", "Soybean", "Asgrow AG26XF1", "Group 2 soybean seed with strong emergence. One 140,000-seed bag plants about 1 acre. Sample catalogue item.", 6800, "140,000-seed bag", "leaf"],
+    ["Asgrow AG26XF1", "Soybean", "Asgrow AG26XF1", "Group 2 soybean seed with strong emergence. One 140,000-seed bag plants about 1 acre. Sample catalogue item.", 6800, "140,000-seed bag", "leaf"],
+    ["IT99K-573-1-1", "Wheat", "SY Monument", "Hard red winter wheat for grain and forage. Sample catalogue item.", 3200, "50 lb bag", "gold"],
+    ["SY Monument", "Wheat", "SY Monument", "Hard red winter wheat for grain and forage. Sample catalogue item.", 3200, "50 lb bag", "gold"],
+    ["Roma VF", "Tomato", "Celebrity", "Determinate slicing tomato for gardens and market stands. Sample catalogue item.", 550, "1 oz packet", "clay"],
+    ["Celebrity", "Tomato", "Celebrity", "Determinate slicing tomato for gardens and market stands. Sample catalogue item.", 550, "1 oz packet", "clay"],
+    ["Nsukka Yellow", "Sweet corn", "Bodacious", "Yellow sweet corn seed for fresh-market plantings. Sample catalogue item.", 900, "1 lb bag", "gold"],
+    ["Bodacious", "Sweet corn", "Bodacious", "Yellow sweet corn seed for fresh-market plantings. Sample catalogue item.", 900, "1 lb bag", "gold"],
+    ["TGX 1448-2E", "Cotton", "Deltapine DP 1646 B2XF", "Upland cotton seed for irrigated and dryland fields. One bag plants about 2.2 acres. Sample catalogue item.", 34500, "bag", "leaf"],
+    ["Deltapine DP 1646 B2XF", "Cotton", "Deltapine DP 1646 B2XF", "Upland cotton seed for irrigated and dryland fields. One bag plants about 2.2 acres. Sample catalogue item.", 34500, "bag", "leaf"],
+    ["SAMNUT 24", "Peanut", "Georgia-06G", "Runner peanut seed used across the Southeast. Sample catalogue item.", 4800, "50 lb bag", "gold"],
+    ["Georgia-06G", "Peanut", "Georgia-06G", "Runner peanut seed used across the Southeast. Sample catalogue item.", 4800, "50 lb bag", "gold"],
+    ["CSR-01", "Alfalfa", "WL 354HQ", "High-quality alfalfa seed for hay and haylage. One bag covers about 2 acres. Sample catalogue item.", 11200, "50 lb bag", "leaf"],
+    ["WL 354HQ", "Alfalfa", "WL 354HQ", "High-quality alfalfa seed for hay and haylage. One bag covers about 2 acres. Sample catalogue item.", 11200, "50 lb bag", "leaf"],
   ];
-  for (const [variety, cents] of prices) {
-    await client.query("update seed_products set price_cents = $2 where variety = $1 and is_sample = true", [variety, cents]);
+  for (const [match, crop, variety, description, cents, unit, accent] of catalogue) {
+    await client.query(
+      `update seed_products
+       set crop = $2, variety = $3, description = $4, price_cents = $5, unit = $6, accent = $7
+       where variety = $1 and is_sample = true`,
+      [match, crop, variety, description, cents, unit, accent],
+    );
   }
   await client.query(
     `update loan_applications
      set amount_cents = case
-       when purpose like 'Buy certified maize%' then 120000
-       when purpose like 'Repair irrigation%' then 65000
+       when purpose like 'Buy corn seed%' or purpose like 'Buy certified maize%' then 120000
+       when purpose like 'Repair%' then 65000
        else amount_cents
+     end,
+     farm_name = 'Bello Family Farm',
+     farm_location = 'Ames, Iowa',
+     farm_size_acres = 9,
+     primary_crop = case
+       when purpose like 'Repair%' then 'Soybean'
+       when primary_crop in ('Maize', 'Rice', 'Corn') then 'Corn'
+       else primary_crop
+     end,
+     purpose = case
+       when purpose like 'Buy certified maize%' then 'Buy corn seed and fertilizer for the coming season'
+       when purpose like 'Repair irrigation%' then 'Repair an irrigation pump and buy soybean seed'
+       else purpose
      end
+     where is_sample = true`,
+  );
+  await client.query(
+    `update seed_orders
+     set delivery_address = '1840 Farm Road', delivery_city = 'Ames', delivery_state = 'Iowa',
+         delivery_zip = '50010', delivery_phone = '+12025550104'
      where is_sample = true`,
   );
   await client.query(
@@ -147,11 +179,11 @@ try {
 
     const users = await client.query(
       `insert into users (email, password_hash, name, phone, role) values
-        ('amina@topasu.demo', $1, 'Amina Bello', '+15550104', 'farmer'),
-        ('james@topasu.demo', $2, 'James Whitaker', '+15550101', 'seller'),
-        ('admin@topasu.demo', $3, 'Topasu Staff', '+15550100', 'admin'),
-        ('elena@topasu.demo', $4, 'Elena Ruiz', '+15550102', 'seller'),
-        ('marcus@topasu.demo', $4, 'Marcus Hale', '+15550103', 'seller')
+        ('amina@topasu.demo', $1, 'Amina Bello', '+12025550104', 'farmer'),
+        ('james@topasu.demo', $2, 'James Whitaker', '+12025550101', 'seller'),
+        ('admin@topasu.demo', $3, 'Topasu Staff', '+12025550100', 'admin'),
+        ('elena@topasu.demo', $4, 'Elena Ruiz', '+12025550102', 'seller'),
+        ('marcus@topasu.demo', $4, 'Marcus Hale', '+12025550103', 'seller')
        returning id, email`,
       [farmerHash, sellerHash, adminHash, sampleHash],
     );
@@ -167,14 +199,14 @@ try {
 
     await client.query(
       `insert into seed_products (crop, variety, description, price_cents, unit, stock, accent, is_sample) values
-        ('Maize', 'SAMMAZ 15', 'Drought-tolerant open-pollinated maize suited to the savanna. Sample catalogue item.', 1800, '5 kg bag', 120, 'gold', true),
-        ('Rice', 'FARO 44', 'Lowland rice variety popular with millers for long grain. Sample catalogue item.', 2200, '10 kg bag', 80, 'leaf', true),
-        ('Cowpea', 'IT99K-573-1-1', 'Striga-resistant cowpea with a short maturity window. Sample catalogue item.', 1200, '2 kg pack', 95, 'clay', true),
-        ('Tomato', 'Roma VF', 'Firm paste tomato for fresh market and processing. Sample catalogue item.', 800, '50 g tin', 60, 'clay', true),
-        ('Pepper', 'Nsukka Yellow', 'Aromatic yellow pepper seed for home gardens and market gardens. Sample catalogue item.', 700, '20 g pack', 40, 'gold', true),
-        ('Soybean', 'TGX 1448-2E', 'High-yielding soybean with good nodulation. Sample catalogue item.', 1600, '5 kg bag', 70, 'leaf', true),
-        ('Groundnut', 'SAMNUT 24', 'Early-maturing groundnut with strong pod fill. Sample catalogue item.', 2000, '5 kg bag', 55, 'gold', true),
-        ('Sorghum', 'CSR-01', 'Stay-green sorghum for grain and fodder. Sample catalogue item.', 1400, '5 kg bag', 48, 'leaf', true)`,
+        ('Corn', 'Pioneer P1197', 'Full-season corn hybrid for grain. One 80,000-kernel bag plants about 2.5 acres. Sample catalogue item.', 28900, '80,000-kernel bag', 120, 'gold', true),
+        ('Soybean', 'Asgrow AG26XF1', 'Group 2 soybean seed with strong emergence. One 140,000-seed bag plants about 1 acre. Sample catalogue item.', 6800, '140,000-seed bag', 80, 'leaf', true),
+        ('Wheat', 'SY Monument', 'Hard red winter wheat for grain and forage. Sample catalogue item.', 3200, '50 lb bag', 95, 'gold', true),
+        ('Tomato', 'Celebrity', 'Determinate slicing tomato for gardens and market stands. Sample catalogue item.', 550, '1 oz packet', 60, 'clay', true),
+        ('Sweet corn', 'Bodacious', 'Yellow sweet corn seed for fresh-market plantings. Sample catalogue item.', 900, '1 lb bag', 40, 'gold', true),
+        ('Cotton', 'Deltapine DP 1646 B2XF', 'Upland cotton seed for irrigated and dryland fields. One bag plants about 2.2 acres. Sample catalogue item.', 34500, 'bag', 70, 'leaf', true),
+        ('Peanut', 'Georgia-06G', 'Runner peanut seed used across the Southeast. Sample catalogue item.', 4800, '50 lb bag', 55, 'gold', true),
+        ('Alfalfa', 'WL 354HQ', 'High-quality alfalfa seed for hay and haylage. One bag covers about 2 acres. Sample catalogue item.', 11200, '50 lb bag', 48, 'leaf', true)`,
     );
 
     await client.query(
@@ -190,18 +222,18 @@ try {
 
     await client.query(
       `insert into loan_applications
-        (user_id, amount_cents, purpose, farm_name, farm_location, farm_size_ha, primary_crop, years_farming, notes, status, review_note, reviewed_by, reviewed_at, is_sample)
+        (user_id, amount_cents, purpose, farm_name, farm_location, farm_size_acres, primary_crop, years_farming, notes, status, review_note, reviewed_by, reviewed_at, is_sample)
        values
-        ($1, 120000, 'Buy certified maize seed and fertiliser for the coming season', 'Bello Family Farm', 'Kaduna, Kaduna State', 3.5, 'Maize', 6, 'Sample application waiting for staff review.', 'pending', '', null, null, true),
-        ($1, 65000, 'Repair irrigation pump and buy rice seed', 'Bello Family Farm', 'Kaduna, Kaduna State', 3.5, 'Rice', 6, 'Sample application already approved.', 'approved', 'Approved as sample data. No funds were disbursed.', $2, now() - interval '12 days', true)`,
+        ($1, 120000, 'Buy corn seed and fertilizer for the coming season', 'Bello Family Farm', 'Ames, Iowa', 9, 'Corn', 6, 'Sample application waiting for staff review.', 'pending', '', null, null, true),
+        ($1, 65000, 'Repair an irrigation pump and buy soybean seed', 'Bello Family Farm', 'Ames, Iowa', 9, 'Soybean', 6, 'Sample application already approved.', 'approved', 'Approved as sample data. No funds were disbursed.', $2, now() - interval '12 days', true)`,
       [byEmail["amina@topasu.demo"], byEmail["admin@topasu.demo"]],
     );
 
-    const maize = await client.query("select id, crop, variety, unit, price_cents from seed_products where variety = 'SAMMAZ 15'");
+    const maize = await client.query("select id, crop, variety, unit, price_cents from seed_products where variety = 'Pioneer P1197'");
     const order = await client.query(
       `insert into seed_orders
-        (user_id, status, total_cents, delivery_name, delivery_phone, delivery_address, delivery_city, delivery_state, payment_status, is_sample)
-       values ($1, 'placed', 3600, 'Amina Bello', '+15550104', '12 Farm Road', 'Kaduna', 'Kaduna', 'placeholder', true)
+        (user_id, status, total_cents, delivery_name, delivery_phone, delivery_address, delivery_city, delivery_state, delivery_zip, payment_status, is_sample)
+       values ($1, 'placed', 57800, 'Amina Bello', '+12025550104', '1840 Farm Road', 'Ames', 'Iowa', '50010', 'placeholder', true)
        returning id`,
       [byEmail["amina@topasu.demo"]],
     );

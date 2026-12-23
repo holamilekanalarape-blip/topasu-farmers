@@ -5,12 +5,14 @@ import { PageHeader, SampleBadge, StatusPill } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { formatDate, formatUsd } from "@/lib/format";
+import { isUuid } from "@/lib/ids";
 
 export default async function AdminLoanPage({ params }: { params: Promise<{ id: string }> }) {
   await requireUser(["admin"]);
   const { id } = await params;
+  if (!isUuid(id)) notFound();
   const result = await query<{
-    id: string; amount_cents: number; purpose: string; farm_name: string; farm_location: string; farm_size_ha: string;
+    id: string; amount_cents: number; purpose: string; farm_name: string; farm_location: string; farm_size_acres: string;
     primary_crop: string; years_farming: number; notes: string; status: string; review_note: string;
     is_sample: boolean; created_at: Date; name: string; email: string; phone: string;
   }>(
@@ -33,7 +35,7 @@ export default async function AdminLoanPage({ params }: { params: Promise<{ id: 
       <div className="card">
         <p><strong>Contact:</strong> {loan.email} · {loan.phone}</p>
         <p><strong>Farm:</strong> {loan.farm_name}, {loan.farm_location}</p>
-        <p><strong>Size:</strong> {loan.farm_size_ha} ha · {loan.primary_crop} · {loan.years_farming} years</p>
+        <p><strong>Size:</strong> {loan.farm_size_acres} acres · {loan.primary_crop} · {loan.years_farming} years</p>
         {loan.notes ? <p><strong>Farmer notes:</strong> {loan.notes}</p> : null}
         <p className="muted">Submitted {formatDate(loan.created_at)}</p>
       </div>

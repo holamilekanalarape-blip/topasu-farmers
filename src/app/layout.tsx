@@ -52,11 +52,15 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html lang="en" className={`${display.variable} ${sans.variable}`}>
       <head>
         <meta property="og:title" content="Topasu" />
-        <meta property="og:image" content="/og.jpg" />
+        <meta property="og:description" content="Farm loans, quality seeds, and produce listed directly by farmers in the USA." />
+        <meta property="og:image" content="https://topasufarmer.apps.grok.bot/og.jpg" />
         <meta property="og:image:type" content="image/jpeg" />
         <meta property="og:image:width" content="1200" />
         <meta property="og:image:height" content="630" />
         <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content="Topasu" />
+        <meta name="twitter:description" content="Farm loans, quality seeds, and produce listed directly by farmers in the USA." />
+        <meta name="twitter:image" content="https://topasufarmer.apps.grok.bot/og.jpg" />
       </head>
       <body>
         {configError ? (
