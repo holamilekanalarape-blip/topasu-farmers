@@ -4,13 +4,15 @@ import { PageHeader, SampleBadge, StatusPill } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { formatDate, formatUsd, shortId } from "@/lib/format";
+import { isUuid } from "@/lib/ids";
 
 export default async function MarketOrderDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser(["farmer"]);
   const { id } = await params;
+  if (!isUuid(id)) notFound();
   const order = await query<{
     id: string; status: string; total_cents: number; delivery_name: string; delivery_phone: string;
-    delivery_address: string; delivery_city: string; delivery_region: string; is_sample: boolean; created_at: Date;
+    delivery_address: string; delivery_city: string; delivery_region: string; delivery_zip: string; is_sample: boolean; created_at: Date;
   }>("select * from market_orders where id = $1 and buyer_id = $2", [id, user.id]);
   if (!order.rows[0]) notFound();
   const items = await query<{ name: string; unit: string; unit_price_cents: number; quantity: number; farm_name: string; farm_location: string }>(
@@ -37,7 +39,7 @@ export default async function MarketOrderDetailPage({ params }: { params: Promis
       </div>
       <div className="card" style={{ marginTop: 12 }}>
         <h2>Delivery</h2>
-        <p>{row.delivery_name}<br />{row.delivery_phone}<br />{row.delivery_address}<br />{row.delivery_city}, {row.delivery_region}</p>
+        <p>{row.delivery_name}<br />{row.delivery_phone}<br />{row.delivery_address}<br />{row.delivery_city}, {row.delivery_region} {row.delivery_zip}</p>
         <p className="notice" role="note">Payment status: placeholder. No card was charged for this order.</p>
       </div>
     </>

@@ -2,6 +2,7 @@ export const LIMITS = {
   name: 80,
   email: 254,
   phone: 16,
+  zip: 10,
   password: 128,
   farmName: 80,
   farmLocation: 120,
@@ -42,17 +43,17 @@ export function normalizePhone(value: string) {
 
 export function e164Error(value: string, required = true) {
   const phone = normalizePhone(value);
-  if (!phone) return required ? "Enter a phone number in international format, like +15550100." : "";
+  if (!phone) return required ? "Enter a US phone number, like +12025550101." : "";
   if (phone.length > LIMITS.phone) return "Keep the phone number under 16 characters.";
-  if (!/^\+[1-9]\d{7,14}$/.test(phone)) {
-    return "Use international format, starting with + and the country code.";
+  if (!/^\+1\d{10}$/.test(phone)) {
+    return "Use a US number in the form +1 followed by 10 digits.";
   }
   return "";
 }
 
 export function whatsappLink(value: string) {
   const phone = normalizePhone(value);
-  if (/^\+[1-9]\d{7,14}$/.test(phone)) return `https://wa.me/${phone.slice(1)}`;
+  if (/^\+1\d{10}$/.test(phone)) return `https://wa.me/${phone.slice(1)}`;
   return "";
 }
 
@@ -63,7 +64,7 @@ export function parseWhatsapp(value: string) {
   if (hasUnsafeUrlText(raw)) return { value: "", error: "Enter a WhatsApp number or a https://wa.me link." };
 
   const asPhone = normalizePhone(raw);
-  if (/^\+[1-9]\d{7,14}$/.test(asPhone)) return { value: asPhone, error: "" };
+  if (/^\+1\d{10}$/.test(asPhone)) return { value: asPhone, error: "" };
 
   const url = parseHttpsUrl(raw);
   if (!url) return { value: "", error: "Enter a WhatsApp number in international format, or a https://wa.me link." };
@@ -72,7 +73,7 @@ export function parseWhatsapp(value: string) {
     return { value: "", error: "WhatsApp links must use wa.me or whatsapp.com." };
   }
   const digits = `${url.pathname}${url.search}`.replace(/\D/g, "");
-  if (!/^[1-9]\d{7,14}$/.test(digits)) {
+  if (!/^1\d{10}$/.test(digits)) {
     return { value: "", error: "That WhatsApp link does not include a valid phone number." };
   }
   return { value: `+${digits}`, error: "" };

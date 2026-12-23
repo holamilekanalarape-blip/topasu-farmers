@@ -33,6 +33,18 @@ export function phoneError(value: string) {
   return e164Error(value, true);
 }
 
+export function zipError(value: string) {
+  const zip = value.trim();
+  if (!zip) return "Enter a ZIP code.";
+  if (!/^\d{5}(-\d{4})?$/.test(zip)) return "Enter a 5-digit ZIP code, or ZIP+4.";
+  return "";
+}
+
+export function allowedValue(value: string, allowed: readonly string[], label: string) {
+  if (!allowed.includes(value)) return `Choose a valid ${label}.`;
+  return "";
+}
+
 export function positiveInt(value: string, label: string, min: number, max: number) {
   const trimmed = value.trim();
   if (!trimmed) return `${label} is required.`;

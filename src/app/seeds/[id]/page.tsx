@@ -5,6 +5,18 @@ import { PageHeader, SampleBadge } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { formatUsd } from "@/lib/format";
+import { isUuid } from "@/lib/ids";
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  if (!isUuid(id)) return { title: "Seed" };
+  const result = await query<{ variety: string; crop: string }>(
+    "select variety, crop from seed_products where id = $1",
+    [id],
+  );
+  const seed = result.rows[0];
+  return { title: seed ? `${seed.variety} · ${seed.crop}` : "Seed" };
+}
 
 export default async function SeedDetailPage({
   params,
@@ -14,6 +26,7 @@ export default async function SeedDetailPage({
   searchParams: Promise<{ error?: string }>;
 }) {
   const { id } = await params;
+  if (!isUuid(id)) notFound();
   const { error } = await searchParams;
   const result = await query<{
     id: string; crop: string; variety: string; description: string; price_cents: number; unit: string; stock: number; accent: string; is_sample: boolean;
