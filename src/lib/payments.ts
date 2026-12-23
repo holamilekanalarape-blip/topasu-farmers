@@ -5,6 +5,10 @@ import { getStripe } from "./stripe";
 export const PAYMENTS_COMING_SOON =
   "Payments coming soon. Checkout will open after Stripe test keys are added.";
 
+const MAX_PENDING_ORDERS = 3;
+const PENDING_ORDER_MINUTES = 35;
+export const CHECKOUT_EXPIRES_SECONDS = 30 * 60;
+
 export async function getPlatformFeePercent() {
   const result = await query<{ value: string }>(
     "select value from platform_settings where key = 'platform_fee_percent'",
@@ -166,6 +170,66 @@ export async function syncConnectAccount(accountId: string) {
      where stripe_account_id = $1`,
     [accountId, Boolean(account.charges_enabled), Boolean(account.payouts_enabled), Boolean(account.details_submitted)],
   );
+}
+
+export async function expireStalePendingOrders(userId?: string) {
+  const seed = await query<{ id: string; user_id: string; stripe_session_id: string }>(
+    `select id, user_id, stripe_session_id
+     from seed_orders
+     where payment_status = 'pending'
+       and created_at < now() - ($1 || ' minutes')::interval
+       and ($2::uuid is null or user_id = $2)`,
+    [String(PENDING_ORDER_MINUTES), userId ?? null],
+  );
+  for (const row of seed.rows) {
+    await settleOrCancelStale("seed", row.id, row.user_id, row.stripe_session_id);
+  }
+  const market = await query<{ id: string; buyer_id: string; stripe_session_id: string }>(
+    `select id, buyer_id, stripe_session_id
+     from market_orders
+     where payment_status = 'pending'
+       and created_at < now() - ($1 || ' minutes')::interval
+       and ($2::uuid is null or buyer_id = $2)`,
+    [String(PENDING_ORDER_MINUTES), userId ?? null],
+  );
+  for (const row of market.rows) {
+    await settleOrCancelStale("market", row.id, row.buyer_id, row.stripe_session_id);
+  }
+}
+
+async function settleOrCancelStale(
+  kind: "seed" | "market",
+  orderId: string,
+  userId: string,
+  sessionId: string,
+) {
+  const stripe = getStripe();
+  if (stripe && sessionId) {
+    const session = await stripe.checkout.sessions.retrieve(sessionId).catch(() => null);
+    if (session?.payment_status === "paid") return;
+    if (session?.status === "open") {
+      await stripe.checkout.sessions.expire(sessionId).catch(() => undefined);
+    }
+  }
+  await cancelUnpaidOrder(kind, orderId, userId);
+}
+
+export async function pendingOrderCount(userId: string) {
+  const result = await query<{ count: string }>(
+    `select (
+       (select count(*) from seed_orders where user_id = $1 and payment_status = 'pending')
+       + (select count(*) from market_orders where buyer_id = $1 and payment_status = 'pending')
+     )::text as count`,
+    [userId],
+  );
+  return Number(result.rows[0]?.count ?? 0);
+}
+
+export async function assertCheckoutAllowed(userId: string) {
+  await expireStalePendingOrders(userId);
+  if ((await pendingOrderCount(userId)) >= MAX_PENDING_ORDERS) {
+    throw new Error("pending");
+  }
 }
 
 export async function sellerCanAcceptPayments(sellerId: string) {

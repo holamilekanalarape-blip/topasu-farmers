@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { cancelCheckoutAction } from "@/app/actions";
 import { PageHeader, SampleBadge, StatusPill } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { query } from "@/lib/db";
@@ -43,7 +44,16 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
         <h2>Delivery</h2>
         <p>{row.delivery_name}<br />{row.delivery_phone}<br />{row.delivery_address}<br />{row.delivery_city}, {row.delivery_state} {row.delivery_zip}</p>
         <p className="notice" role="note">Payment status: {paymentStatusLabel(row.payment_status)}.</p>
-        {row.payment_status === "pending" ? <p className="muted">This order is waiting for Stripe to confirm payment.</p> : null}
+        {row.payment_status === "pending" ? (
+          <>
+            <p className="muted">This order is waiting for Stripe to confirm payment.</p>
+            <form action={cancelCheckoutAction}>
+              <input type="hidden" name="kind" value="seed" />
+              <input type="hidden" name="orderId" value={row.id} />
+              <button className="btn btn-ghost" type="submit">Cancel unpaid order</button>
+            </form>
+          </>
+        ) : null}
         {row.payment_status === "paid" ? <p className="muted">Stripe confirmed this payment.</p> : null}
       </div>
     </>

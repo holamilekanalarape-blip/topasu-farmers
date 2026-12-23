@@ -40,7 +40,7 @@ Staff review of loan applications uses an admin account. Set `TOPASU_ADMIN_PASSW
 
 ## Stripe test payments
 
-This version accepts **Stripe test keys only** (`sk_test_...`). When a test secret key is active, the app shows **Test mode — no real charges**.
+This version accepts **Stripe test keys only** (`sk_test_...`, `pk_test_...`, and `whsec_...`). Live keys are rejected. When a test secret key is active, the app shows **Test mode — no real charges**.
 
 The owner adds these values in the published app's Secrets card, or under Apps > App Secrets. Do not paste secret keys into chat or commit them.
 
@@ -51,9 +51,10 @@ The owner adds these values in the published app's Secrets card, or under Apps >
    - `STRIPE_SECRET_KEY` — server key used to create Checkout sessions and Connect accounts.
    - `STRIPE_PUBLISHABLE_KEY` — publishable key for the Stripe account. Hosted Checkout does not need it in the browser, but keep it with the other Stripe keys.
    - `STRIPE_WEBHOOK_SECRET` — signing secret for the webhook endpoint below.
-5. In Stripe, add a webhook endpoint:
+5. In Stripe Dashboard, switch to **Test mode**, then open Developers > Webhooks and add an endpoint:
    - URL: `https://topasufarmer.apps.grok.bot/api/stripe/webhook`
    - Events: `checkout.session.completed`, `checkout.session.expired`, `account.updated`
+   - Copy the signing secret into `STRIPE_WEBHOOK_SECRET`. Do not paste it into chat.
 6. For local webhook tests, use the Stripe CLI to forward events to `http://localhost:3000/api/stripe/webhook` and set `STRIPE_WEBHOOK_SECRET` to the CLI signing secret.
 
 The platform fee defaults to 10%. An admin can change it from 0% to 30% on the revenue page. Each market order stores the fee that applied when the buyer checked out.

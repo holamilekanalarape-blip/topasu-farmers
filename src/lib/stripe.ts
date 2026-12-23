@@ -19,11 +19,22 @@ export function isStripeTestMode() {
 
 export function isStripeLiveKey() {
   const key = stripeSecretKey();
-  return key.startsWith("sk_live_") || key.startsWith("rk_live_");
+  const publishable = stripePublishableKey();
+  return (
+    key.startsWith("sk_live_") ||
+    key.startsWith("rk_live_") ||
+    publishable.startsWith("pk_live_")
+  );
 }
 
 export function paymentsReady() {
-  return isStripeTestMode() && Boolean(stripeWebhookSecret());
+  const publishable = stripePublishableKey();
+  const webhook = stripeWebhookSecret();
+  return (
+    isStripeTestMode() &&
+    publishable.startsWith("pk_test_") &&
+    webhook.startsWith("whsec_")
+  );
 }
 
 export function getStripe() {
