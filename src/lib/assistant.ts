@@ -14,8 +14,11 @@ const MAX_USER_MESSAGES = 12;
 
 export type AssistantTurn = { role: "user" | "assistant"; content: string };
 
+const OPENAI_MODELS = ["gpt-4o-mini", "gpt-4.1-mini", "gpt-4o", "gpt-4.1"];
+
 export function openaiApiKey() {
-  return process.env.OPENAI_API_KEY?.trim() ?? "";
+  const env = process.env;
+  return env["OPENAI_API_KEY"]?.trim() ?? "";
 }
 
 export function cleanAssistantText(value: string, max = ASSISTANT_MAX_CHARS) {
@@ -101,32 +104,67 @@ Rules:
 ${catalog}`;
 }
 
-export async function streamAssistantReply(messages: AssistantTurn[]) {
+export type AssistantUpstream =
+  | { ok: true; body: ReadableStream<Uint8Array> }
+  | { ok: false; reason: string };
+
+async function openaiErrorCode(response: Response) {
+  try {
+    const payload = (await response.json()) as { error?: { code?: string; type?: string } };
+    return payload.error?.code || payload.error?.type || "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
+export async function streamAssistantReply(messages: AssistantTurn[]): Promise<AssistantUpstream> {
   const key = openaiApiKey();
-  if (!key) return null;
+  if (!key) return { ok: false, reason: "missing-key" };
 
   const catalog = await assistantCatalogContext();
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${key}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model: "gpt-4o-mini",
-      stream: true,
-      temperature: 0.4,
-      max_tokens: 700,
-      messages: [
-        { role: "system", content: assistantSystemPrompt(catalog) },
-        ...messages.map((message) => ({
-          role: message.role,
-          content: cleanAssistantText(message.content, message.role === "user" ? ASSISTANT_MAX_CHARS : 2000),
-        })),
-      ],
-    }),
-  });
+  const payloadMessages = [
+    { role: "system", content: assistantSystemPrompt(catalog) },
+    ...messages.map((message) => ({
+      role: message.role,
+      content: cleanAssistantText(message.content, message.role === "user" ? ASSISTANT_MAX_CHARS : 2000),
+    })),
+  ];
 
-  if (!response.ok || !response.body) return null;
-  return response.body;
+  let lastReason = "upstream-error";
+  for (const model of OPENAI_MODELS) {
+    let response: Response;
+    try {
+      response = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${key}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model,
+          stream: true,
+          temperature: 0.4,
+          max_tokens: 700,
+          messages: payloadMessages,
+        }),
+      });
+    } catch {
+      console.error("assistant openai request failed");
+      return { ok: false, reason: "network" };
+    }
+
+    if (response.ok && response.body) return { ok: true, body: response.body };
+
+    const code = await openaiErrorCode(response);
+    lastReason = `upstream-${response.status}-${code}`.slice(0, 80);
+    console.error(`assistant openai status=${response.status} code=${code} model=${model}`);
+    if (response.status === 401 || response.status === 403 || code === "insufficient_quota") {
+      return { ok: false, reason: lastReason };
+    }
+    if (code !== "model_not_found" && response.status !== 404) {
+      return { ok: false, reason: lastReason };
+    }
+  }
+
+  return { ok: false, reason: lastReason };
 }
