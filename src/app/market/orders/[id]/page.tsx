@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { cancelCheckoutAction } from "@/app/actions";
 import { PageHeader, SampleBadge, StatusPill } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { query } from "@/lib/db";
@@ -44,6 +45,13 @@ export default async function MarketOrderDetailPage({ params }: { params: Promis
         <p>{row.delivery_name}<br />{row.delivery_phone}<br />{row.delivery_address}<br />{row.delivery_city}, {row.delivery_region} {row.delivery_zip}</p>
         <p className="notice" role="note">Payment status: {paymentStatusLabel(row.payment_status)}.</p>
         {row.payment_status === "paid" ? <p className="muted">Platform fee on this order: {formatUsd(row.platform_fee_cents)}.</p> : null}
+        {row.payment_status === "pending" ? (
+          <form action={cancelCheckoutAction}>
+            <input type="hidden" name="kind" value="market" />
+            <input type="hidden" name="orderId" value={row.id} />
+            <button className="btn btn-ghost" type="submit">Cancel unpaid order</button>
+          </form>
+        ) : null}
       </div>
     </>
   );

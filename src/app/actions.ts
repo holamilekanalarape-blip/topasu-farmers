@@ -11,6 +11,8 @@ import { query, withTransaction } from "@/lib/db";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import {
   PAYMENTS_COMING_SOON,
+  CHECKOUT_EXPIRES_SECONDS,
+  assertCheckoutAllowed,
   cancelUnpaidOrder,
   feeCentsFor,
   getPlatformFeePercent,
@@ -135,7 +137,7 @@ export async function loginAction(_prev: ActionState, form: FormData): Promise<A
     await recordAuthAttempt("login", ip, email);
     return { error: "Email or password is incorrect." };
   }
-  await clearLoginAttempts(email, ip);
+  await clearLoginAttempts(email);
   await createSession(user.id);
   const next = safeInternalPath(text(form, "next"));
   redirect(next || homeFor(user.role));
@@ -259,6 +261,14 @@ export async function placeSeedOrderAction(_prev: ActionState, form: FormData): 
   if (!paymentsReady()) return { error: PAYMENTS_COMING_SOON };
   const stripe = getStripe();
   if (!stripe) return { error: PAYMENTS_COMING_SOON };
+  try {
+    await assertCheckoutAllowed(user.id);
+  } catch (error) {
+    if (error instanceof Error && error.message === "pending") {
+      return { error: "You already have unpaid orders waiting. Finish or cancel those before starting another checkout." };
+    }
+    throw error;
+  }
 
   let orderId = "";
   try {
@@ -314,6 +324,7 @@ export async function placeSeedOrderAction(_prev: ActionState, form: FormData): 
       client_reference_id: created.id,
       success_url: `${origin}/checkout/success?kind=seed&order=${created.id}`,
       cancel_url: `${origin}/checkout/cancel?kind=seed&order=${created.id}`,
+      expires_at: Math.floor(Date.now() / 1000) + CHECKOUT_EXPIRES_SECONDS,
       metadata: { order_id: created.id, order_kind: "seed" },
       line_items: created.items.map((item) => ({
         quantity: item.quantity,
@@ -335,6 +346,9 @@ export async function placeSeedOrderAction(_prev: ActionState, form: FormData): 
     if (error instanceof Error && error.message === "empty") return { error: "Your seed cart is empty." };
     if (error instanceof Error && error.message === "stock") return { error: "Some items no longer have enough stock. Update your cart and try again." };
     if (error instanceof Error && error.message === "qty") return { error: "Check the quantities in your cart and try again." };
+    if (error instanceof Error && error.message === "pending") {
+      return { error: "You already have unpaid orders waiting. Finish or cancel those before starting another checkout." };
+    }
     if (isRedirectError(error)) throw error;
     return { error: "Checkout could not start. Please try again." };
   }
@@ -397,6 +411,14 @@ export async function placeMarketOrderAction(_prev: ActionState, form: FormData)
   if (!stripe) return { error: PAYMENTS_COMING_SOON };
   const sellerId = text(form, "sellerId");
   if (!isUuid(sellerId)) return { error: "Choose one farm to check out." };
+  try {
+    await assertCheckoutAllowed(user.id);
+  } catch (error) {
+    if (error instanceof Error && error.message === "pending") {
+      return { error: "You already have unpaid orders waiting. Finish or cancel those before starting another checkout." };
+    }
+    throw error;
+  }
 
   let orderId = "";
   try {
@@ -472,6 +494,7 @@ export async function placeMarketOrderAction(_prev: ActionState, form: FormData)
       client_reference_id: created.id,
       success_url: `${origin}/checkout/success?kind=market&order=${created.id}`,
       cancel_url: `${origin}/checkout/cancel?kind=market&order=${created.id}`,
+      expires_at: Math.floor(Date.now() / 1000) + CHECKOUT_EXPIRES_SECONDS,
       metadata: { order_id: created.id, order_kind: "market" },
       payment_intent_data: {
         application_fee_amount: created.feeCents > 0 ? created.feeCents : undefined,
@@ -498,6 +521,9 @@ export async function placeMarketOrderAction(_prev: ActionState, form: FormData)
     if (error instanceof Error && error.message === "stock") return { error: "Some produce is no longer available in that quantity. Update your cart and try again." };
     if (error instanceof Error && error.message === "qty") return { error: "Check the quantities in your cart and try again." };
     if (error instanceof Error && error.message === "payouts") return { error: "This farm cannot accept payments yet." };
+    if (error instanceof Error && error.message === "pending") {
+      return { error: "You already have unpaid orders waiting. Finish or cancel those before starting another checkout." };
+    }
     if (isRedirectError(error)) throw error;
     return { error: "Checkout could not start. Please try again." };
   }
@@ -614,6 +640,18 @@ export async function saveListingAction(_prev: ActionState, form: FormData): Pro
   revalidatePath("/sell");
   revalidatePath("/market");
   redirect("/sell");
+}
+
+export async function cancelCheckoutAction(form: FormData) {
+  const user = await requireUser(["farmer"]);
+  const kind = text(form, "kind");
+  const orderId = text(form, "orderId");
+  if ((kind !== "seed" && kind !== "market") || !isUuid(orderId)) redirect("/account");
+  await cancelUnpaidOrder(kind, orderId, user.id);
+  revalidatePath("/orders");
+  revalidatePath("/market/orders");
+  revalidatePath("/cart");
+  redirect(kind === "seed" ? `/orders/${orderId}` : `/market/orders/${orderId}`);
 }
 
 export async function startConnectOnboardingAction() {

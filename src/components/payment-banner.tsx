@@ -12,7 +12,7 @@ export function PaymentBanner({ compact = false }: { compact?: boolean }) {
     return (
       <div className="pay-banner" role="status">
         Test mode — no real charges
-        {paymentsReady() ? "" : ". Add the Stripe webhook secret before checkout can confirm payment."}
+        {paymentsReady() ? "" : ". Add the test publishable key and webhook secret before checkout can confirm payment."}
       </div>
     );
   }

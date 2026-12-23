@@ -51,10 +51,24 @@ export async function pairAttemptCount(kind: "login" | "signup", ip: string, ema
   return Number(result.rows[0]?.count ?? 0);
 }
 
+export async function accountAttemptCount(kind: "login" | "signup", email: string) {
+  if (!email) return 0;
+  const result = await query<{ count: string }>(
+    `select count(*)::text as count
+     from auth_attempts
+     where kind = $1 and email = $2
+       and created_at > now() - ($3 || ' minutes')::interval`,
+    [kind, email, String(WINDOW_MINUTES)],
+  );
+  return Number(result.rows[0]?.count ?? 0);
+}
+
 export async function progressiveDelay(kind: "login" | "signup", ip: string, email: string) {
-  const count = await pairAttemptCount(kind, ip, email);
+  const pairCount = await pairAttemptCount(kind, ip, email);
+  const accountCount = kind === "login" ? await accountAttemptCount(kind, email) : 0;
+  const count = Math.max(pairCount, accountCount);
   if (count < 2) return;
-  const waitMs = Math.min(3000, (count - 1) * 400);
+  const waitMs = Math.min(4000, (count - 1) * 350);
   await new Promise((resolve) => setTimeout(resolve, waitMs));
 }
 
@@ -62,8 +76,8 @@ export async function recordAuthAttempt(kind: "login" | "signup", ip: string, em
   await query("insert into auth_attempts (kind, ip, email) values ($1, $2, $3)", [kind, ip, email]);
 }
 
-export async function clearLoginAttempts(email: string, ip: string) {
-  await query("delete from auth_attempts where kind = 'login' and email = $1 and ip = $2", [email, ip]);
+export async function clearLoginAttempts(email: string) {
+  await query("delete from auth_attempts where kind = 'login' and email = $1", [email]);
 }
 
 export const RATE_LIMIT_ERROR = "Too many attempts. Please wait 15 minutes and try again.";
