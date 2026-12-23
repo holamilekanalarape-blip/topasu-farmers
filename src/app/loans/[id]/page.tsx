@@ -43,7 +43,7 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
           <>
             <p>{loan.review_note || (loan.status === "approved" ? "This application was approved." : "This application was rejected.")}</p>
             {loan.reviewed_at ? <p className="muted">Reviewed {formatDate(loan.reviewed_at)}</p> : null}
-            {loan.status === "approved" ? <p className="notice" role="note">Approval is recorded here. Loan disbursement is not part of this version.</p> : null}
+            {loan.status === "approved" ? <p className="notice" role="note">Approval is recorded here. An approved loan is handled with a lending partner. Topasu does not promise funding.</p> : null}
           </>
         )}
       </div>

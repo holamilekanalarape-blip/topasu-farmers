@@ -28,6 +28,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   return (
     <>
       <PageHeader title="Loan review" subtitle="Approve or reject farmer applications. Decisions are saved immediately." />
+      <p><Link href="/admin/revenue">View revenue and platform fee</Link></p>
       <div className="filters">
         <Link className="chip" href="/admin" aria-current={filter === "pending" ? "true" : undefined}>Pending ({countFor("pending")})</Link>
         <Link className="chip" href="/admin?status=approved" aria-current={filter === "approved" ? "true" : undefined}>Approved ({countFor("approved")})</Link>

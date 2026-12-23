@@ -35,7 +35,7 @@ export default async function LoansPage() {
   return (
     <>
       <div className="section-head">
-        <PageHeader title="Your loans" subtitle="Track pending, approved, and rejected applications." />
+        <PageHeader title="Your loans" subtitle="Track applications. Approved loans are handled with a lending partner." />
         <Link className="btn btn-forest" href="/loans/new">Apply</Link>
       </div>
       {loans.rowCount === 0 ? (

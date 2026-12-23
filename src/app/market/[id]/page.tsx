@@ -68,6 +68,7 @@ export default async function MarketDetailPage({
       />
       <p className="muted">{listing.stock > 0 ? `${listing.stock} available` : "Sold out"}</p>
       {error === "stock" ? <p className="form-error" role="alert">This listing is sold out.</p> : null}
+      {error === "payouts" ? <p className="form-error" role="alert">This farm cannot accept payments yet.</p> : null}
       {user?.role === "farmer" && listing.stock > 0 ? (
         <form action={addMarketToCartAction} className="card">
           <input type="hidden" name="listingId" value={listing.id} />

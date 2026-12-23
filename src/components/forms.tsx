@@ -9,6 +9,7 @@ import {
   reviewLoanAction,
   saveContactProfileAction,
   saveListingAction,
+  savePlatformFeeAction,
   saveSellerProfileAction,
   signupAction,
   type ActionState,
@@ -233,7 +234,7 @@ function DeliveryFields({
   );
 }
 
-export function SeedCheckoutForm({ name, phone }: { name: string; phone: string }) {
+export function SeedCheckoutForm({ name, phone, paymentsReady }: { name: string; phone: string; paymentsReady: boolean }) {
   const [state, action, pending] = useActionState(placeSeedOrderAction, initial);
   const { bind } = useFields({ name, phone, address: "", city: "", region: "", zip: "" });
   return (
@@ -241,24 +242,65 @@ export function SeedCheckoutForm({ name, phone }: { name: string; phone: string 
       {state.error ? <p className="form-error" role="alert">{state.error}</p> : null}
       <DeliveryFields state={state} bind={bind} />
       <div className="notice" role="note">
-        <p style={{ margin: 0 }}>Payment is a placeholder in this version. No card is charged. Confirming places the order.</p>
+        <p style={{ margin: 0 }}>
+          {paymentsReady
+            ? "You will pay on Stripe Checkout. The order is marked paid only after Stripe confirms the payment."
+            : "Payments coming soon. Stripe test keys are not configured, so checkout cannot charge a card yet."}
+        </p>
       </div>
-      <button className="btn btn-forest btn-block" type="submit" disabled={pending}>{pending ? "Placing order…" : "Place order"}</button>
+      <button className="btn btn-forest btn-block" type="submit" disabled={pending || !paymentsReady}>
+        {pending ? "Starting checkout…" : paymentsReady ? "Pay with Stripe" : "Payments coming soon"}
+      </button>
     </form>
   );
 }
 
-export function MarketCheckoutForm({ name, phone }: { name: string; phone: string }) {
+export function MarketCheckoutForm({
+  name,
+  phone,
+  sellerId,
+  paymentsReady,
+}: {
+  name: string;
+  phone: string;
+  sellerId: string;
+  paymentsReady: boolean;
+}) {
   const [state, action, pending] = useActionState(placeMarketOrderAction, initial);
   const { bind } = useFields({ name, phone, address: "", city: "", region: "", zip: "" });
   return (
     <form action={action} noValidate>
       {state.error ? <p className="form-error" role="alert">{state.error}</p> : null}
+      <input type="hidden" name="sellerId" value={sellerId} />
       <DeliveryFields state={state} bind={bind} />
       <div className="notice" role="note">
-        <p style={{ margin: 0 }}>Payment is a placeholder in this version. No card is charged. The farm sees the order after you confirm.</p>
+        <p style={{ margin: 0 }}>
+          {paymentsReady
+            ? "You will pay this farm on Stripe Checkout. Topasu keeps the platform fee, and the rest goes to the seller."
+            : "Payments coming soon. Stripe test keys are not configured, so checkout cannot charge a card yet."}
+        </p>
       </div>
-      <button className="btn btn-forest btn-block" type="submit" disabled={pending}>{pending ? "Placing order…" : "Place order"}</button>
+      <button className="btn btn-forest btn-block" type="submit" disabled={pending || !paymentsReady}>
+        {pending ? "Starting checkout…" : paymentsReady ? "Pay with Stripe" : "Payments coming soon"}
+      </button>
+    </form>
+  );
+}
+
+export function PlatformFeeForm({ feePercent }: { feePercent: number }) {
+  const [state, action, pending] = useActionState(savePlatformFeeAction, initial);
+  const { bind } = useFields({ feePercent: String(feePercent) });
+  return (
+    <form action={action} noValidate>
+      {state.error ? <p className="form-error" role="alert">{state.error}</p> : null}
+      {state.success ? <p className="form-success" role="status">{state.success}</p> : null}
+      <div className="field">
+        <label htmlFor="feePercent">Platform fee (%)</label>
+        <input id="feePercent" inputMode="numeric" maxLength={2} required aria-invalid={Boolean(state.fieldErrors?.feePercent)} {...bind("feePercent")} />
+        <p className="hint">Whole number from 0 to 30. New marketplace orders use this rate.</p>
+        <FieldError id="fee-error" message={state.fieldErrors?.feePercent} />
+      </div>
+      <button className="btn btn-forest" type="submit" disabled={pending}>{pending ? "Saving…" : "Save fee"}</button>
     </form>
   );
 }

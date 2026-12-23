@@ -278,6 +278,14 @@ button, input, select, textarea {
 }
 .section-title { font-size: 1.45rem; margin: 0; }
 
+.pay-banner {
+  background: #1b4332;
+  color: #f4efe4;
+  text-align: center;
+  font-weight: 700;
+  padding: 8px 14px;
+}
+
 .notice {
   display: flex;
   gap: 10px;
@@ -305,6 +313,7 @@ button, input, select, textarea {
 .pill-pending { background: var(--pending-soft); color: var(--pending); }
 .pill-approved, .pill-placed, .pill-fulfilled { background: var(--ok-soft); color: var(--ok); }
 .pill-rejected, .pill-cancelled { background: var(--danger-soft); color: var(--danger); }
+.pill-paid { background: var(--ok-soft); color: var(--ok); }
 
 .product-card {
   display: grid;

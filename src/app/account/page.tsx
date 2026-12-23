@@ -34,7 +34,12 @@ export default async function AccountPage() {
             <Link className="list-item" href="/sell/orders"><span>Farm orders</span><span>View</span></Link>
           </>
         ) : null}
-        {user.role === "admin" ? <Link className="list-item" href="/admin"><span>Loan review</span><span>View</span></Link> : null}
+        {user.role === "admin" ? (
+          <>
+            <Link className="list-item" href="/admin"><span>Loan review</span><span>View</span></Link>
+            <Link className="list-item" href="/admin/revenue"><span>Revenue</span><span>View</span></Link>
+          </>
+        ) : null}
       </div>
       <form action={logoutAction} style={{ marginTop: 18 }}>
         <button className="btn btn-ghost btn-block" type="submit">Log out</button>

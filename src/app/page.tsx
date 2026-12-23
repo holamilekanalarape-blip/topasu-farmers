@@ -95,7 +95,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <p className="footer-note">Topasu v1. Payments and loan disbursement are placeholders. Sample listings are marked.</p>
+      <p className="footer-note">Seed and market checkout use Stripe when test keys are configured. Approved loans are handled with a lending partner. Sample listings are marked.</p>
     </>
   );
 }
