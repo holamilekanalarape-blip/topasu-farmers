@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { cartCounts, type SessionUser } from "@/lib/auth";
+import { AskTopasu } from "./ask-topasu";
 import { IconCart, IconLeaf, IconUser } from "./icons";
 import { NavLinks } from "./nav-links";
 import { PaymentBanner } from "./payment-banner";
@@ -35,6 +36,7 @@ export async function AppShell({ user, children }: { user: SessionUser | null; c
       </header>
       <PaymentBanner compact />
       <main id="main" className="page">{children}</main>
+      <AskTopasu />
       <nav className="bottom-nav" aria-label="Primary">
         <NavLinks role={user?.role ?? null} variant="mobile" />
       </nav>

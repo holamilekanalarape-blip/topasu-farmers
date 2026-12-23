@@ -12,6 +12,7 @@ Sample farms, seeds, listings, and loans are labelled **Sample data** in the app
 - **Seller payouts.** A US farmer finishes Stripe-hosted Express onboarding from the seller desk. Paid listings can be published only after Stripe sets `charges_enabled`. Sellers can open the Stripe Express dashboard to see payout status.
 - **Accounts.** Farmers, buyers, and sellers sign up and log in. Sessions and orders are stored in Postgres.
 - **Farm contacts.** Farmers and sellers can add a cell phone and optional WhatsApp, Facebook, Instagram, X, and TikTok links. Buyers see those contacts on the public farm profile and listing pages.
+- **Ask Topasu.** A floating assistant and the `/assistant` page answer questions about US crops, seeds, planting seasons, the seed shop, the marketplace, and loan applications. Replies stream from the server and can recommend current catalogue items. Loan answers always say applications are reviewed with licensed lending partners and never promise approval.
 
 ## Run locally
 
@@ -28,7 +29,7 @@ Open http://localhost:3000.
 
 `npm run db:setup` applies `migrations/` and loads sample data only when the users table is empty. For a production-style run, use `npm run build` and `npm start`. The app listens on `0.0.0.0` and uses the `PORT` environment variable when the host sets one.
 
-Do not commit a `.env` file. Set `DATABASE_URL` in the environment.
+Do not commit a `.env` file. Set `DATABASE_URL` in the environment. Ask Topasu uses `OPENAI_API_KEY` on the server. If that key is missing, the assistant shows an unavailable message and the rest of the app still works.
 
 If Stripe keys are missing, the app still builds and runs. Checkout shows **Payments coming soon** and does not create a charge.
 

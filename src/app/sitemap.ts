@@ -4,7 +4,7 @@ import { query } from "@/lib/db";
 const base = "https://topasufarmer.apps.grok.bot";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const pages = ["", "/seeds", "/market", "/loans", "/login", "/signup"].map((path) => ({
+  const pages = ["", "/seeds", "/market", "/loans", "/assistant", "/login", "/signup"].map((path) => ({
     url: `${base}${path || "/"}`,
     changeFrequency: "daily" as const,
     priority: path === "" ? 1 : 0.7,
