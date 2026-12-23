@@ -70,13 +70,17 @@ export async function POST(request: Request) {
 
   try {
     const upstream = await streamAssistantReply(turns);
-    if (!upstream) return textResponse(ASSISTANT_UNAVAILABLE, 503);
+    if (!upstream.ok) {
+      const response = textResponse(ASSISTANT_UNAVAILABLE, 503);
+      response.headers.set("X-Topasu-Assistant", upstream.reason);
+      return response;
+    }
 
     const encoder = new TextEncoder();
     const decoder = new TextDecoder();
     const stream = new ReadableStream({
       async start(controller) {
-        const reader = upstream.getReader();
+        const reader = upstream.body.getReader();
         let buffer = "";
         let wrote = false;
         try {
@@ -119,6 +123,8 @@ export async function POST(request: Request) {
       },
     });
   } catch {
-    return textResponse(ASSISTANT_UNAVAILABLE, 503);
+    const response = textResponse(ASSISTANT_UNAVAILABLE, 503);
+    response.headers.set("X-Topasu-Assistant", "server-error");
+    return response;
   }
 }
