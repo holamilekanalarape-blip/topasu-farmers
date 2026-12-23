@@ -12,6 +12,7 @@ import {
   positiveInt,
   positiveNumber,
   required,
+  safeInternalPath,
   type FieldErrors,
 } from "@/lib/validate";
 
@@ -73,8 +74,8 @@ export async function loginAction(_prev: ActionState, form: FormData): Promise<A
     return { error: "Email or password is incorrect." };
   }
   await createSession(user.id);
-  const next = text(form, "next");
-  redirect(next.startsWith("/") && !next.startsWith("//") ? next : homeFor(user.role));
+  const next = safeInternalPath(text(form, "next"));
+  redirect(next || homeFor(user.role));
 }
 
 export async function logoutAction() {
