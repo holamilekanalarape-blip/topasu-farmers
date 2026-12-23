@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { formatDate, formatUsd, shortId } from "@/lib/format";
 import { isUuid } from "@/lib/ids";
+import { paymentStatusLabel } from "@/lib/payments";
 
 export default async function OrderDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser(["farmer"]);
@@ -41,7 +42,9 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
       <div className="card" style={{ marginTop: 12 }}>
         <h2>Delivery</h2>
         <p>{row.delivery_name}<br />{row.delivery_phone}<br />{row.delivery_address}<br />{row.delivery_city}, {row.delivery_state} {row.delivery_zip}</p>
-        <p className="notice" role="note">Payment status: placeholder. No card was charged for this order.</p>
+        <p className="notice" role="note">Payment status: {paymentStatusLabel(row.payment_status)}.</p>
+        {row.payment_status === "pending" ? <p className="muted">This order is waiting for Stripe to confirm payment.</p> : null}
+        {row.payment_status === "paid" ? <p className="muted">Stripe confirmed this payment.</p> : null}
       </div>
     </>
   );

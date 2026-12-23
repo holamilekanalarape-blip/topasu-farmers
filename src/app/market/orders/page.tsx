@@ -8,8 +8,8 @@ export const metadata = { title: "Market orders" };
 
 export default async function MarketOrdersPage() {
   const user = await requireUser(["farmer"]);
-  const orders = await query<{ id: string; status: string; total_cents: number; created_at: Date; is_sample: boolean }>(
-    "select id, status, total_cents, created_at, is_sample from market_orders where buyer_id = $1 order by created_at desc",
+  const orders = await query<{ id: string; status: string; payment_status: string; total_cents: number; created_at: Date; is_sample: boolean }>(
+    "select id, status, payment_status, total_cents, created_at, is_sample from market_orders where buyer_id = $1 order by created_at desc",
     [user.id],
   );
   return (
@@ -27,7 +27,7 @@ export default async function MarketOrdersPage() {
               </div>
               <div style={{ textAlign: "right" }}>
                 <div>{formatUsd(order.total_cents)}</div>
-                <StatusPill status={order.status} />
+                <StatusPill status={order.payment_status === "paid" ? "paid" : order.status} />
                 <div><SampleBadge show={order.is_sample} /></div>
               </div>
             </Link>

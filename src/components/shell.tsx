@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { cartCounts, type SessionUser } from "@/lib/auth";
 import { IconCart, IconLeaf, IconUser } from "./icons";
 import { NavLinks } from "./nav-links";
+import { PaymentBanner } from "./payment-banner";
 
 export async function AppShell({ user, children }: { user: SessionUser | null; children: ReactNode }) {
   const counts = user && user.role !== "admin" ? await cartCounts(user.id) : { seeds: 0, market: 0 };
@@ -32,6 +33,7 @@ export async function AppShell({ user, children }: { user: SessionUser | null; c
           </Link>
         </div>
       </header>
+      <PaymentBanner compact />
       <main id="main" className="page">{children}</main>
       <nav className="bottom-nav" aria-label="Primary">
         <NavLinks role={user?.role ?? null} variant="mobile" />

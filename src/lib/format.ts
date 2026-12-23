@@ -25,6 +25,8 @@ export function statusLabel(status: string) {
   if (status === "placed") return "Placed";
   if (status === "fulfilled") return "Fulfilled";
   if (status === "cancelled") return "Cancelled";
+  if (status === "paid") return "Paid";
+  if (status === "unpaid") return "Awaiting payment";
   return status;
 }
 

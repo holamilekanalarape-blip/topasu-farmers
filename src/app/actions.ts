@@ -10,12 +10,22 @@ import { isUuid } from "@/lib/ids";
 import { query, withTransaction } from "@/lib/db";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import {
+  PAYMENTS_COMING_SOON,
+  cancelUnpaidOrder,
+  feeCentsFor,
+  getPlatformFeePercent,
+  sellerCanAcceptPayments,
+  syncConnectAccount,
+} from "@/lib/payments";
+import {
   RATE_LIMIT_ERROR,
   clearLoginAttempts,
   clientIp,
   isRateLimited,
+  progressiveDelay,
   recordAuthAttempt,
 } from "@/lib/rate-limit";
+import { appOrigin, getStripe, paymentsReady } from "@/lib/stripe";
 import {
   allowedValue,
   emailError,
@@ -86,6 +96,7 @@ export async function signupAction(_prev: ActionState, form: FormData): Promise<
 
   const ip = await clientIp();
   if (await isRateLimited("signup", ip, email)) return { error: RATE_LIMIT_ERROR };
+  await progressiveDelay("signup", ip, email);
   await recordAuthAttempt("signup", ip, email);
 
   const existing = await query("select id from users where email = $1", [email]);
@@ -113,6 +124,7 @@ export async function loginAction(_prev: ActionState, form: FormData): Promise<A
 
   const ip = await clientIp();
   if (await isRateLimited("login", ip, email)) return { error: RATE_LIMIT_ERROR };
+  await progressiveDelay("login", ip, email);
 
   const result = await query<{ id: string; password_hash: string; role: "farmer" | "seller" | "admin" }>(
     "select id, password_hash, role from users where email = $1",
@@ -123,7 +135,7 @@ export async function loginAction(_prev: ActionState, form: FormData): Promise<A
     await recordAuthAttempt("login", ip, email);
     return { error: "Email or password is incorrect." };
   }
-  await clearLoginAttempts(email);
+  await clearLoginAttempts(email, ip);
   await createSession(user.id);
   const next = safeInternalPath(text(form, "next"));
   redirect(next || homeFor(user.role));
@@ -244,9 +256,13 @@ export async function placeSeedOrderAction(_prev: ActionState, form: FormData): 
   const user = await requireUser(["farmer"]);
   const delivery = deliveryFields(form);
   if (delivery.error) return delivery.error;
+  if (!paymentsReady()) return { error: PAYMENTS_COMING_SOON };
+  const stripe = getStripe();
+  if (!stripe) return { error: PAYMENTS_COMING_SOON };
 
+  let orderId = "";
   try {
-    const orderId = await withTransaction(async (client) => {
+    const created = await withTransaction(async (client) => {
       const cart = await client.query<{
         product_id: string;
         quantity: number;
@@ -265,13 +281,15 @@ export async function placeSeedOrderAction(_prev: ActionState, form: FormData): 
       );
       if (!cart.rowCount) throw new Error("empty");
       for (const item of cart.rows) {
+        if (!Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 1000) throw new Error("qty");
         if (item.quantity > item.stock) throw new Error("stock");
+        if (!Number.isInteger(item.price_cents) || item.price_cents <= 0) throw new Error("price");
       }
       const total = cart.rows.reduce((sum, item) => sum + item.price_cents * item.quantity, 0);
       const order = await client.query<{ id: string }>(
         `insert into seed_orders
-          (user_id, total_cents, delivery_name, delivery_phone, delivery_address, delivery_city, delivery_state, delivery_zip, payment_status)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,'placeholder')
+          (user_id, total_cents, delivery_name, delivery_phone, delivery_address, delivery_city, delivery_state, delivery_zip, payment_status, status)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,'pending','placed')
          returning id`,
         [user.id, total, delivery.name, delivery.phone, delivery.address, delivery.city, delivery.region, delivery.zip],
       );
@@ -284,16 +302,41 @@ export async function placeSeedOrderAction(_prev: ActionState, form: FormData): 
         await client.query("update seed_products set stock = stock - $1 where id = $2", [item.quantity, item.product_id]);
       }
       await client.query("delete from seed_cart_items where user_id = $1", [user.id]);
-      return order.rows[0].id;
+      return { id: order.rows[0].id, total, items: cart.rows };
     });
+    orderId = created.id;
+
+    const origin = appOrigin();
+    const session = await stripe.checkout.sessions.create({
+      mode: "payment",
+      currency: "usd",
+      customer_email: user.email,
+      client_reference_id: created.id,
+      success_url: `${origin}/checkout/success?kind=seed&order=${created.id}`,
+      cancel_url: `${origin}/checkout/cancel?kind=seed&order=${created.id}`,
+      metadata: { order_id: created.id, order_kind: "seed" },
+      line_items: created.items.map((item) => ({
+        quantity: item.quantity,
+        price_data: {
+          currency: "usd",
+          unit_amount: item.price_cents,
+          product_data: { name: `${item.crop} ${item.variety}`.slice(0, 120) },
+        },
+      })),
+    });
+    if (!session.url) throw new Error("stripe");
+    await query("update seed_orders set stripe_session_id = $1 where id = $2", [session.id, created.id]);
     revalidatePath("/cart");
     revalidatePath("/orders");
     revalidatePath("/seeds");
-    redirect(`/orders/${orderId}`);
+    redirect(session.url);
   } catch (error) {
+    if (orderId) await cancelUnpaidOrder("seed", orderId, user.id).catch(() => undefined);
     if (error instanceof Error && error.message === "empty") return { error: "Your seed cart is empty." };
     if (error instanceof Error && error.message === "stock") return { error: "Some items no longer have enough stock. Update your cart and try again." };
-    throw error;
+    if (error instanceof Error && error.message === "qty") return { error: "Check the quantities in your cart and try again." };
+    if (isRedirectError(error)) throw error;
+    return { error: "Checkout could not start. Please try again." };
   }
 }
 
@@ -304,12 +347,13 @@ export async function addMarketToCartAction(form: FormData) {
   const listingId = text(form, "listingId");
   const quantity = Number(text(form, "quantity") || "1");
   if (!isUuid(listingId) || !Number.isInteger(quantity) || quantity < 1 || quantity > 1000) redirect("/market");
-  const listing = await query<{ stock: number; active: boolean }>(
-    "select stock, active from market_listings where id = $1",
+  const listing = await query<{ stock: number; active: boolean; seller_id: string }>(
+    "select stock, active, seller_id from market_listings where id = $1",
     [listingId],
   );
   if (!listing.rows[0] || !listing.rows[0].active) redirect("/market");
   if (listing.rows[0].stock < 1) redirect(`/market/${listingId}?error=stock`);
+  if (!(await sellerCanAcceptPayments(listing.rows[0].seller_id))) redirect(`/market/${listingId}?error=payouts`);
   await query(
     `insert into market_cart_items (user_id, listing_id, quantity)
      values ($1, $2, $3)
@@ -348,9 +392,16 @@ export async function placeMarketOrderAction(_prev: ActionState, form: FormData)
   const user = await requireUser(["farmer"]);
   const delivery = deliveryFields(form);
   if (delivery.error) return delivery.error;
+  if (!paymentsReady()) return { error: PAYMENTS_COMING_SOON };
+  const stripe = getStripe();
+  if (!stripe) return { error: PAYMENTS_COMING_SOON };
+  const sellerId = text(form, "sellerId");
+  if (!isUuid(sellerId)) return { error: "Choose one farm to check out." };
 
+  let orderId = "";
   try {
-    const orderId = await withTransaction(async (client) => {
+    const feePercent = await getPlatformFeePercent();
+    const created = await withTransaction(async (client) => {
       const cart = await client.query<{
         listing_id: string;
         quantity: number;
@@ -363,28 +414,37 @@ export async function placeMarketOrderAction(_prev: ActionState, form: FormData)
         city: string;
         state: string;
         active: boolean;
+        charges_enabled: boolean;
+        stripe_account_id: string;
       }>(
         `select c.listing_id, c.quantity, l.name, l.unit, l.price_cents, l.stock, l.seller_id, l.active,
-                coalesce(p.farm_name, u.name) as farm_name, coalesce(p.city, '') as city, coalesce(p.state, '') as state
+                coalesce(p.farm_name, u.name) as farm_name, coalesce(p.city, '') as city, coalesce(p.state, '') as state,
+                coalesce(p.charges_enabled, false) as charges_enabled, coalesce(p.stripe_account_id, '') as stripe_account_id
          from market_cart_items c
          join market_listings l on l.id = c.listing_id
          join users u on u.id = l.seller_id
          left join seller_profiles p on p.user_id = l.seller_id
-         where c.user_id = $1
+         where c.user_id = $1 and l.seller_id = $2
          for update of l`,
-        [user.id],
+        [user.id, sellerId],
       );
       if (!cart.rowCount) throw new Error("empty");
+      const seller = cart.rows[0];
+      if (!seller.charges_enabled || !seller.stripe_account_id) throw new Error("payouts");
       for (const item of cart.rows) {
         if (!item.active || item.quantity > item.stock) throw new Error("stock");
+        if (!Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 1000) throw new Error("qty");
+        if (!Number.isInteger(item.price_cents) || item.price_cents <= 0) throw new Error("price");
       }
       const total = cart.rows.reduce((sum, item) => sum + item.price_cents * item.quantity, 0);
+      const feeCents = feeCentsFor(total, feePercent);
       const order = await client.query<{ id: string }>(
         `insert into market_orders
-          (buyer_id, total_cents, delivery_name, delivery_phone, delivery_address, delivery_city, delivery_region, delivery_zip, payment_status)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,'placeholder')
+          (buyer_id, total_cents, delivery_name, delivery_phone, delivery_address, delivery_city, delivery_region, delivery_zip,
+           payment_status, status, platform_fee_percent, platform_fee_cents, seller_id, payout_status)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,'pending','placed',$9,$10,$11,'pending')
          returning id`,
-        [user.id, total, delivery.name, delivery.phone, delivery.address, delivery.city, delivery.region, delivery.zip],
+        [user.id, total, delivery.name, delivery.phone, delivery.address, delivery.city, delivery.region, delivery.zip, feePercent, feeCents, sellerId],
       );
       for (const item of cart.rows) {
         const location = [item.city, item.state].filter(Boolean).join(", ");
@@ -396,17 +456,50 @@ export async function placeMarketOrderAction(_prev: ActionState, form: FormData)
         );
         await client.query("update market_listings set stock = stock - $1 where id = $2", [item.quantity, item.listing_id]);
       }
-      await client.query("delete from market_cart_items where user_id = $1", [user.id]);
-      return order.rows[0].id;
+      await client.query("delete from market_cart_items where user_id = $1 and listing_id = any($2::uuid[])", [
+        user.id,
+        cart.rows.map((item) => item.listing_id),
+      ]);
+      return { id: order.rows[0].id, total, feeCents, accountId: seller.stripe_account_id, items: cart.rows };
     });
+    orderId = created.id;
+
+    const origin = appOrigin();
+    const session = await stripe.checkout.sessions.create({
+      mode: "payment",
+      currency: "usd",
+      customer_email: user.email,
+      client_reference_id: created.id,
+      success_url: `${origin}/checkout/success?kind=market&order=${created.id}`,
+      cancel_url: `${origin}/checkout/cancel?kind=market&order=${created.id}`,
+      metadata: { order_id: created.id, order_kind: "market" },
+      payment_intent_data: {
+        application_fee_amount: created.feeCents > 0 ? created.feeCents : undefined,
+        transfer_data: { destination: created.accountId },
+      },
+      line_items: created.items.map((item) => ({
+        quantity: item.quantity,
+        price_data: {
+          currency: "usd",
+          unit_amount: item.price_cents,
+          product_data: { name: item.name.slice(0, 120) },
+        },
+      })),
+    });
+    if (!session.url) throw new Error("stripe");
+    await query("update market_orders set stripe_session_id = $1 where id = $2", [session.id, created.id]);
     revalidatePath("/cart");
     revalidatePath("/market");
     revalidatePath("/market/orders");
-    redirect(`/market/orders/${orderId}`);
+    redirect(session.url);
   } catch (error) {
-    if (error instanceof Error && error.message === "empty") return { error: "Your market cart is empty." };
+    if (orderId) await cancelUnpaidOrder("market", orderId, user.id).catch(() => undefined);
+    if (error instanceof Error && error.message === "empty") return { error: "Your market cart is empty for this farm." };
     if (error instanceof Error && error.message === "stock") return { error: "Some produce is no longer available in that quantity. Update your cart and try again." };
-    throw error;
+    if (error instanceof Error && error.message === "qty") return { error: "Check the quantities in your cart and try again." };
+    if (error instanceof Error && error.message === "payouts") return { error: "This farm cannot accept payments yet." };
+    if (isRedirectError(error)) throw error;
+    return { error: "Checkout could not start. Please try again." };
   }
 }
 
@@ -469,8 +562,15 @@ export async function saveSellerProfileAction(_prev: ActionState, form: FormData
 
 export async function saveListingAction(_prev: ActionState, form: FormData): Promise<ActionState> {
   const user = await requireUser(["seller"]);
-  const profile = await query("select user_id from seller_profiles where user_id = $1", [user.id]);
+  const profile = await query<{ charges_enabled: boolean }>(
+    "select charges_enabled from seller_profiles where user_id = $1",
+    [user.id],
+  );
   if (!profile.rowCount) return { error: "Save your farm profile before listing produce." };
+  const wantsActive = text(form, "active") !== "no";
+  if (getStripe() && wantsActive && !profile.rows[0].charges_enabled) {
+    return { error: "Finish Stripe payout setup before publishing a paid listing." };
+  }
 
   const id = text(form, "id");
   if (id && !isUuid(id)) return { error: "That listing could not be updated." };
@@ -501,7 +601,7 @@ export async function saveListingAction(_prev: ActionState, form: FormData): Pro
        set name=$1, category=$2, description=$3, price_cents=$4, unit=$5, stock=$6, active = $7
        where id=$8 and seller_id=$9
        returning id`,
-      [name, category, description, cents, unit, Number(stock), text(form, "active") !== "no", id, user.id],
+      [name, category, description, cents, unit, Number(stock), wantsActive, id, user.id],
     );
     if (!updated.rowCount) return { error: "That listing could not be updated." };
   } else {
@@ -514,6 +614,90 @@ export async function saveListingAction(_prev: ActionState, form: FormData): Pro
   revalidatePath("/sell");
   revalidatePath("/market");
   redirect("/sell");
+}
+
+export async function startConnectOnboardingAction() {
+  const user = await requireUser(["seller"]);
+  const stripe = getStripe();
+  if (!stripe) redirect("/sell?payments=soon");
+  const profile = await query<{ farm_name: string; stripe_account_id: string }>(
+    "select farm_name, stripe_account_id from seller_profiles where user_id = $1",
+    [user.id],
+  );
+  if (!profile.rows[0]) redirect("/sell/profile");
+
+  let accountId = profile.rows[0].stripe_account_id;
+  if (!accountId) {
+    const account = await stripe.accounts.create({
+      type: "express",
+      country: "US",
+      email: user.email,
+      capabilities: {
+        card_payments: { requested: true },
+        transfers: { requested: true },
+      },
+      business_profile: { name: profile.rows[0].farm_name.slice(0, 100) },
+      metadata: { user_id: user.id },
+    });
+    accountId = account.id;
+    await query("update seller_profiles set stripe_account_id = $1, updated_at = now() where user_id = $2", [accountId, user.id]);
+  }
+
+  try {
+    const origin = appOrigin();
+    const link = await stripe.accountLinks.create({
+      account: accountId,
+      refresh_url: `${origin}/sell?connect=refresh`,
+      return_url: `${origin}/sell?connect=return`,
+      type: "account_onboarding",
+    });
+    redirect(link.url);
+  } catch (error) {
+    if (isRedirectError(error)) throw error;
+    redirect("/sell?connect=error");
+  }
+}
+
+export async function openExpressDashboardAction() {
+  const user = await requireUser(["seller"]);
+  const stripe = getStripe();
+  if (!stripe) redirect("/sell?payments=soon");
+  const profile = await query<{ stripe_account_id: string; details_submitted: boolean }>(
+    "select stripe_account_id, details_submitted from seller_profiles where user_id = $1",
+    [user.id],
+  );
+  const accountId = profile.rows[0]?.stripe_account_id;
+  if (!accountId) redirect("/sell");
+  try {
+    await syncConnectAccount(accountId);
+    const link = await stripe.accounts.createLoginLink(accountId);
+    redirect(link.url);
+  } catch (error) {
+    if (isRedirectError(error)) throw error;
+    redirect("/sell?connect=error");
+  }
+}
+
+export async function savePlatformFeeAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  await requireUser(["admin"]);
+  const raw = text(form, "feePercent");
+  const fee = Number(raw);
+  if (!Number.isInteger(fee) || fee < 0 || fee > 30) {
+    return fail({ feePercent: "Enter a whole number from 0 to 30." });
+  }
+  await query(
+    `insert into platform_settings (key, value, updated_at)
+     values ('platform_fee_percent', $1, now())
+     on conflict (key) do update set value = excluded.value, updated_at = now()`,
+    [String(fee)],
+  );
+  revalidatePath("/admin");
+  revalidatePath("/admin/revenue");
+  return { success: `Platform fee saved at ${fee}%.` };
+}
+
+function isRedirectError(error: unknown) {
+  return Boolean(error && typeof error === "object" && "digest" in error && String((error as { digest?: string }).digest).startsWith("NEXT_REDIRECT"));
 }
 
 function deliveryFields(form: FormData) {

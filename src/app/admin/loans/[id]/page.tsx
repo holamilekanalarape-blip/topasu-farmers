@@ -43,7 +43,7 @@ export default async function AdminLoanPage({ params }: { params: Promise<{ id: 
         {loan.status === "pending" ? (
           <>
             <h2>Decision</h2>
-            <p className="muted">Approving records the decision only. Funds are not disbursed in this version.</p>
+            <p className="muted">Approving records the decision only. Approved loans are handled with a lending partner. Topasu does not send funds.</p>
             <ReviewForm id={loan.id} />
           </>
         ) : (
