@@ -15,6 +15,9 @@ export default async function AccountPage() {
       <div className="card">
         <p><strong>Role:</strong> {user.role === "farmer" ? "Farmer or buyer" : user.role === "seller" ? "US seller" : "Topasu staff"}</p>
         <p><strong>Phone:</strong> {user.phone || "Not set"}</p>
+        {user.role === "farmer" || user.role === "seller" ? (
+          <p><Link href="/account/profile">Edit contact details</Link></p>
+        ) : null}
       </div>
       <div className="list" style={{ marginTop: 14 }}>
         {user.role === "farmer" ? (

@@ -11,6 +11,11 @@ export type SessionUser = {
   name: string;
   phone: string;
   role: Role;
+  whatsapp: string;
+  facebook_url: string;
+  instagram_url: string;
+  x_url: string;
+  tiktok_url: string;
 };
 
 const COOKIE = "topasu_session";
@@ -26,7 +31,7 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
   const token = store.get(COOKIE)?.value;
   if (!token) return null;
   const result = await query<SessionUser>(
-    `select u.id, u.email, u.name, u.phone, u.role
+    `select u.id, u.email, u.name, u.phone, u.role, u.whatsapp, u.facebook_url, u.instagram_url, u.x_url, u.tiktok_url
      from sessions s
      join users u on u.id = s.user_id
      where s.id = $1 and s.expires_at > now()`,

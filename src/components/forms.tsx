@@ -7,11 +7,13 @@ import {
   placeMarketOrderAction,
   placeSeedOrderAction,
   reviewLoanAction,
+  saveContactProfileAction,
   saveListingAction,
   saveSellerProfileAction,
   signupAction,
   type ActionState,
 } from "@/app/actions";
+import { LIMITS } from "@/lib/contacts";
 import { CROPS, LOAN_PURPOSES, MARKET_CATEGORIES, NIGERIAN_STATES, US_STATES } from "@/lib/constants";
 
 const initial: ActionState = {};
@@ -46,12 +48,12 @@ export function LoginForm({ next }: { next?: string }) {
       {next ? <input type="hidden" name="next" value={next} /> : null}
       <div className="field">
         <label htmlFor="email">Email</label>
-        <input id="email" type="email" autoComplete="email" required aria-invalid={Boolean(state.fieldErrors?.email)} aria-describedby={state.fieldErrors?.email ? "email-error" : undefined} {...bind("email")} />
+        <input id="email" type="email" autoComplete="email" maxLength={LIMITS.email} required aria-invalid={Boolean(state.fieldErrors?.email)} aria-describedby={state.fieldErrors?.email ? "email-error" : undefined} {...bind("email")} />
         <FieldError id="email-error" message={state.fieldErrors?.email} />
       </div>
       <div className="field">
         <label htmlFor="password">Password</label>
-        <input id="password" type="password" autoComplete="current-password" required aria-invalid={Boolean(state.fieldErrors?.password)} aria-describedby={state.fieldErrors?.password ? "password-error" : undefined} {...bind("password")} />
+        <input id="password" type="password" autoComplete="current-password" maxLength={LIMITS.password} required aria-invalid={Boolean(state.fieldErrors?.password)} aria-describedby={state.fieldErrors?.password ? "password-error" : undefined} {...bind("password")} />
         <FieldError id="password-error" message={state.fieldErrors?.password} />
       </div>
       <button className="btn btn-forest btn-block" type="submit" disabled={pending}>{pending ? "Logging in…" : "Log in"}</button>
@@ -62,7 +64,7 @@ export function LoginForm({ next }: { next?: string }) {
 export function SignupForm() {
   const [state, action, pending] = useActionState(signupAction, initial);
   const [role, setRole] = useState("farmer");
-  const { bind } = useFields({ name: "", email: "", phone: "", password: "" });
+  const { bind } = useFields({ name: "", email: "", phone: "", password: "", whatsapp: "", facebook: "", instagram: "", x: "", tiktok: "" });
   return (
     <form action={action} noValidate>
       {state.error ? <p className="form-error" role="alert">{state.error}</p> : null}
@@ -80,23 +82,18 @@ export function SignupForm() {
       </fieldset>
       <div className="field">
         <label htmlFor="name">Full name</label>
-        <input id="name" autoComplete="name" required aria-invalid={Boolean(state.fieldErrors?.name)} {...bind("name")} />
+        <input id="name" autoComplete="name" maxLength={LIMITS.name} required aria-invalid={Boolean(state.fieldErrors?.name)} {...bind("name")} />
         <FieldError id="name-error" message={state.fieldErrors?.name} />
       </div>
       <div className="field">
         <label htmlFor="email">Email</label>
-        <input id="email" type="email" autoComplete="email" required aria-invalid={Boolean(state.fieldErrors?.email)} {...bind("email")} />
+        <input id="email" type="email" autoComplete="email" maxLength={LIMITS.email} required aria-invalid={Boolean(state.fieldErrors?.email)} {...bind("email")} />
         <FieldError id="email-error" message={state.fieldErrors?.email} />
       </div>
-      <div className="field">
-        <label htmlFor="phone">Phone</label>
-        <input id="phone" type="tel" autoComplete="tel" required aria-invalid={Boolean(state.fieldErrors?.phone)} {...bind("phone")} />
-        <p className="hint">Include the country or area code if you have one.</p>
-        <FieldError id="phone-error" message={state.fieldErrors?.phone} />
-      </div>
+      <ContactFields state={state} bind={bind} phoneRequired />
       <div className="field">
         <label htmlFor="password">Password</label>
-        <input id="password" type="password" autoComplete="new-password" required aria-invalid={Boolean(state.fieldErrors?.password)} {...bind("password")} />
+        <input id="password" type="password" autoComplete="new-password" maxLength={LIMITS.password} required aria-invalid={Boolean(state.fieldErrors?.password)} {...bind("password")} />
         <p className="hint">At least 8 characters, with a letter and a number.</p>
         <FieldError id="password-error" message={state.fieldErrors?.password} />
       </div>
@@ -115,7 +112,7 @@ export function LoanForm() {
       {state.error ? <p className="form-error" role="alert">{state.error}</p> : null}
       <div className="field">
         <label htmlFor="amount">Loan amount (₦)</label>
-        <input id="amount" inputMode="numeric" required aria-invalid={Boolean(state.fieldErrors?.amount)} {...bind("amount")} />
+        <input id="amount" inputMode="numeric" maxLength={7} required aria-invalid={Boolean(state.fieldErrors?.amount)} {...bind("amount")} />
         <p className="hint">Between ₦50,000 and ₦5,000,000.</p>
         <FieldError id="amount-error" message={state.fieldErrors?.amount} />
       </div>
@@ -129,17 +126,17 @@ export function LoanForm() {
       </div>
       <div className="field">
         <label htmlFor="farmName">Farm name</label>
-        <input id="farmName" required aria-invalid={Boolean(state.fieldErrors?.farmName)} {...bind("farmName")} />
+        <input id="farmName" maxLength={LIMITS.farmName} required aria-invalid={Boolean(state.fieldErrors?.farmName)} {...bind("farmName")} />
         <FieldError id="farmName-error" message={state.fieldErrors?.farmName} />
       </div>
       <div className="field">
         <label htmlFor="farmLocation">Farm location</label>
-        <input id="farmLocation" placeholder="Town and state" required aria-invalid={Boolean(state.fieldErrors?.farmLocation)} {...bind("farmLocation")} />
+        <input id="farmLocation" placeholder="Town and state" maxLength={LIMITS.farmLocation} required aria-invalid={Boolean(state.fieldErrors?.farmLocation)} {...bind("farmLocation")} />
         <FieldError id="farmLocation-error" message={state.fieldErrors?.farmLocation} />
       </div>
       <div className="field">
         <label htmlFor="farmSize">Farm size (hectares)</label>
-        <input id="farmSize" inputMode="decimal" required aria-invalid={Boolean(state.fieldErrors?.farmSize)} {...bind("farmSize")} />
+        <input id="farmSize" inputMode="decimal" maxLength={6} required aria-invalid={Boolean(state.fieldErrors?.farmSize)} {...bind("farmSize")} />
         <FieldError id="farmSize-error" message={state.fieldErrors?.farmSize} />
       </div>
       <div className="field">
@@ -152,7 +149,7 @@ export function LoanForm() {
       </div>
       <div className="field">
         <label htmlFor="years">Years farming</label>
-        <input id="years" inputMode="numeric" required aria-invalid={Boolean(state.fieldErrors?.years)} {...bind("years")} />
+        <input id="years" inputMode="numeric" maxLength={2} required aria-invalid={Boolean(state.fieldErrors?.years)} {...bind("years")} />
         <FieldError id="years-error" message={state.fieldErrors?.years} />
       </div>
       <div className="field">
@@ -174,7 +171,7 @@ export function ReviewForm({ id }: { id: string }) {
       <input type="hidden" name="id" value={id} />
       <div className="field">
         <label htmlFor="note">Note to the farmer</label>
-        <textarea id="note" placeholder="Optional for approval. Required if you reject." aria-invalid={Boolean(state.fieldErrors?.note)} {...bind("note")} />
+        <textarea id="note" maxLength={LIMITS.reviewNote} placeholder="Optional for approval. Required if you reject." aria-invalid={Boolean(state.fieldErrors?.note)} {...bind("note")} />
         <FieldError id="note-error" message={state.fieldErrors?.note} />
       </div>
       <div className="stack-actions">
@@ -204,22 +201,23 @@ function DeliveryFields({
     <>
       <div className="field">
         <label htmlFor="name">Full name</label>
-        <input id="name" required aria-invalid={Boolean(state.fieldErrors?.name)} {...bind("name")} />
+        <input id="name" maxLength={LIMITS.name} required aria-invalid={Boolean(state.fieldErrors?.name)} {...bind("name")} />
         <FieldError id="name-error" message={state.fieldErrors?.name} />
       </div>
       <div className="field">
         <label htmlFor="phone">Phone</label>
-        <input id="phone" type="tel" required aria-invalid={Boolean(state.fieldErrors?.phone)} {...bind("phone")} />
+        <input id="phone" type="tel" maxLength={20} required aria-invalid={Boolean(state.fieldErrors?.phone)} {...bind("phone")} />
+        <p className="hint">Use international format, like +15550100.</p>
         <FieldError id="phone-error" message={state.fieldErrors?.phone} />
       </div>
       <div className="field">
         <label htmlFor="address">Delivery address</label>
-        <input id="address" required aria-invalid={Boolean(state.fieldErrors?.address)} {...bind("address")} />
+        <input id="address" maxLength={LIMITS.address} required aria-invalid={Boolean(state.fieldErrors?.address)} {...bind("address")} />
         <FieldError id="address-error" message={state.fieldErrors?.address} />
       </div>
       <div className="field">
         <label htmlFor="city">City</label>
-        <input id="city" required aria-invalid={Boolean(state.fieldErrors?.city)} {...bind("city")} />
+        <input id="city" maxLength={LIMITS.city} required aria-invalid={Boolean(state.fieldErrors?.city)} {...bind("city")} />
         <FieldError id="city-error" message={state.fieldErrors?.city} />
       </div>
       <div className="field">
@@ -230,7 +228,7 @@ function DeliveryFields({
             {regions.map((region) => <option key={region}>{region}</option>)}
           </select>
         ) : (
-          <input id="region" required aria-invalid={Boolean(state.fieldErrors?.region)} {...bind("region")} />
+          <input id="region" maxLength={LIMITS.region} required aria-invalid={Boolean(state.fieldErrors?.region)} {...bind("region")} />
         )}
         <FieldError id="region-error" message={state.fieldErrors?.region} />
       </div>
@@ -268,30 +266,128 @@ export function MarketCheckoutForm({ name, phone }: { name: string; phone: strin
   );
 }
 
+function ContactFields({
+  state,
+  bind,
+  phoneRequired = true,
+}: {
+  state: ActionState;
+  bind: (name: string) => {
+    name: string;
+    value: string;
+    onChange: (event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => void;
+  };
+  phoneRequired?: boolean;
+}) {
+  return (
+    <>
+      <div className="field">
+        <label htmlFor="phone">Cell phone</label>
+        <input id="phone" type="tel" autoComplete="tel" maxLength={20} required={phoneRequired} aria-invalid={Boolean(state.fieldErrors?.phone)} {...bind("phone")} />
+        <p className="hint">Use international format, like +15550100 or +2348012345678.</p>
+        <FieldError id="phone-error" message={state.fieldErrors?.phone} />
+      </div>
+      <div className="field">
+        <label htmlFor="whatsapp">WhatsApp (optional)</label>
+        <input id="whatsapp" maxLength={LIMITS.social} placeholder="+15550100 or https://wa.me/15550100" aria-invalid={Boolean(state.fieldErrors?.whatsapp)} {...bind("whatsapp")} />
+        <FieldError id="whatsapp-error" message={state.fieldErrors?.whatsapp} />
+      </div>
+      <div className="field">
+        <label htmlFor="facebook">Facebook (optional)</label>
+        <input id="facebook" maxLength={LIMITS.social} placeholder="handle or https://facebook.com/..." aria-invalid={Boolean(state.fieldErrors?.facebook)} {...bind("facebook")} />
+        <FieldError id="facebook-error" message={state.fieldErrors?.facebook} />
+      </div>
+      <div className="field">
+        <label htmlFor="instagram">Instagram (optional)</label>
+        <input id="instagram" maxLength={LIMITS.social} placeholder="handle or https://instagram.com/..." aria-invalid={Boolean(state.fieldErrors?.instagram)} {...bind("instagram")} />
+        <FieldError id="instagram-error" message={state.fieldErrors?.instagram} />
+      </div>
+      <div className="field">
+        <label htmlFor="x">X (optional)</label>
+        <input id="x" maxLength={LIMITS.social} placeholder="handle or https://x.com/..." aria-invalid={Boolean(state.fieldErrors?.x)} {...bind("x")} />
+        <FieldError id="x-error" message={state.fieldErrors?.x} />
+      </div>
+      <div className="field">
+        <label htmlFor="tiktok">TikTok (optional)</label>
+        <input id="tiktok" maxLength={LIMITS.social} placeholder="handle or https://tiktok.com/@..." aria-invalid={Boolean(state.fieldErrors?.tiktok)} {...bind("tiktok")} />
+        <FieldError id="tiktok-error" message={state.fieldErrors?.tiktok} />
+      </div>
+    </>
+  );
+}
+
+export function ContactProfileForm({
+  name,
+  phone,
+  whatsapp,
+  facebook,
+  instagram,
+  x,
+  tiktok,
+}: {
+  name: string;
+  phone: string;
+  whatsapp: string;
+  facebook: string;
+  instagram: string;
+  x: string;
+  tiktok: string;
+}) {
+  const [state, action, pending] = useActionState(saveContactProfileAction, initial);
+  const { bind } = useFields({ name, phone, whatsapp, facebook, instagram, x, tiktok });
+  return (
+    <form action={action} noValidate>
+      {state.error ? <p className="form-error" role="alert">{state.error}</p> : null}
+      {state.success ? <p className="form-success" role="status">{state.success}</p> : null}
+      <div className="field">
+        <label htmlFor="name">Full name</label>
+        <input id="name" autoComplete="name" maxLength={LIMITS.name} required aria-invalid={Boolean(state.fieldErrors?.name)} {...bind("name")} />
+        <FieldError id="name-error" message={state.fieldErrors?.name} />
+      </div>
+      <ContactFields state={state} bind={bind} />
+      <button className="btn btn-forest btn-block" type="submit" disabled={pending}>{pending ? "Saving…" : "Save contact details"}</button>
+    </form>
+  );
+}
+
 export function SellerProfileForm({
   farmName = "",
   city = "",
   stateName = "",
   bio = "",
+  name = "",
+  phone = "",
+  whatsapp = "",
+  facebook = "",
+  instagram = "",
+  x = "",
+  tiktok = "",
 }: {
   farmName?: string;
   city?: string;
   stateName?: string;
   bio?: string;
+  name?: string;
+  phone?: string;
+  whatsapp?: string;
+  facebook?: string;
+  instagram?: string;
+  x?: string;
+  tiktok?: string;
 }) {
   const [state, action, pending] = useActionState(saveSellerProfileAction, initial);
-  const { bind } = useFields({ farmName, city, state: stateName, bio });
+  const { bind } = useFields({ farmName, city, state: stateName, bio, name, phone, whatsapp, facebook, instagram, x, tiktok });
   return (
     <form action={action} noValidate>
       {state.error ? <p className="form-error" role="alert">{state.error}</p> : null}
       <div className="field">
         <label htmlFor="farmName">Farm name</label>
-        <input id="farmName" required aria-invalid={Boolean(state.fieldErrors?.farmName)} {...bind("farmName")} />
+        <input id="farmName" maxLength={LIMITS.farmName} required aria-invalid={Boolean(state.fieldErrors?.farmName)} {...bind("farmName")} />
         <FieldError id="farmName-error" message={state.fieldErrors?.farmName} />
       </div>
       <div className="field">
         <label htmlFor="city">City</label>
-        <input id="city" required aria-invalid={Boolean(state.fieldErrors?.city)} {...bind("city")} />
+        <input id="city" maxLength={LIMITS.city} required aria-invalid={Boolean(state.fieldErrors?.city)} {...bind("city")} />
         <FieldError id="city-error" message={state.fieldErrors?.city} />
       </div>
       <div className="field">
@@ -304,9 +400,15 @@ export function SellerProfileForm({
       </div>
       <div className="field">
         <label htmlFor="bio">Farm story</label>
-        <textarea id="bio" maxLength={400} {...bind("bio")} />
+        <textarea id="bio" maxLength={LIMITS.bio} {...bind("bio")} />
         <FieldError id="bio-error" message={state.fieldErrors?.bio} />
       </div>
+      <div className="field">
+        <label htmlFor="name">Contact name</label>
+        <input id="name" maxLength={LIMITS.name} required aria-invalid={Boolean(state.fieldErrors?.name)} {...bind("name")} />
+        <FieldError id="name-error" message={state.fieldErrors?.name} />
+      </div>
+      <ContactFields state={state} bind={bind} />
       <button className="btn btn-forest btn-block" type="submit" disabled={pending}>{pending ? "Saving…" : "Save profile"}</button>
     </form>
   );
@@ -342,7 +444,7 @@ export function ListingForm({
       {listing ? <input type="hidden" name="id" value={listing.id} /> : null}
       <div className="field">
         <label htmlFor="name">Product name</label>
-        <input id="name" required aria-invalid={Boolean(state.fieldErrors?.name)} {...bind("name")} />
+        <input id="name" maxLength={LIMITS.listingName} required aria-invalid={Boolean(state.fieldErrors?.name)} {...bind("name")} />
         <FieldError id="name-error" message={state.fieldErrors?.name} />
       </div>
       <div className="field">
@@ -355,22 +457,22 @@ export function ListingForm({
       </div>
       <div className="field">
         <label htmlFor="description">Description</label>
-        <textarea id="description" required aria-invalid={Boolean(state.fieldErrors?.description)} {...bind("description")} />
+        <textarea id="description" maxLength={LIMITS.description} required aria-invalid={Boolean(state.fieldErrors?.description)} {...bind("description")} />
         <FieldError id="description-error" message={state.fieldErrors?.description} />
       </div>
       <div className="field">
         <label htmlFor="price">Price (USD)</label>
-        <input id="price" inputMode="decimal" required aria-invalid={Boolean(state.fieldErrors?.price)} {...bind("price")} />
+        <input id="price" inputMode="decimal" maxLength={12} required aria-invalid={Boolean(state.fieldErrors?.price)} {...bind("price")} />
         <FieldError id="price-error" message={state.fieldErrors?.price} />
       </div>
       <div className="field">
         <label htmlFor="unit">Unit</label>
-        <input id="unit" placeholder="e.g. 10 lb carton" required aria-invalid={Boolean(state.fieldErrors?.unit)} {...bind("unit")} />
+        <input id="unit" placeholder="e.g. 10 lb carton" maxLength={LIMITS.unit} required aria-invalid={Boolean(state.fieldErrors?.unit)} {...bind("unit")} />
         <FieldError id="unit-error" message={state.fieldErrors?.unit} />
       </div>
       <div className="field">
         <label htmlFor="stock">Stock</label>
-        <input id="stock" inputMode="numeric" required aria-invalid={Boolean(state.fieldErrors?.stock)} {...bind("stock")} />
+        <input id="stock" inputMode="numeric" maxLength={6} required aria-invalid={Boolean(state.fieldErrors?.stock)} {...bind("stock")} />
         <FieldError id="stock-error" message={state.fieldErrors?.stock} />
       </div>
       {listing ? (
