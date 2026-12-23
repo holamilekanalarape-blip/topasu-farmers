@@ -440,15 +440,6 @@ button, input, select, textarea {
   to { background-position: -100% 0; }
 }
 
-.demo-box {
-  margin-top: 16px;
-  background: #f7f1e4;
-  border-radius: 14px;
-  padding: 12px;
-}
-.demo-box summary { cursor: pointer; font-weight: 750; min-height: 32px; }
-.demo-box code { font-size: 0.86rem; }
-
 .filters {
   display: flex;
   flex-wrap: wrap;
