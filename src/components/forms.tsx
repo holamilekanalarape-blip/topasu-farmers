@@ -1,0 +1,388 @@
+"use client";
+
+import { useActionState, useState, type ChangeEvent } from "react";
+import {
+  applyLoanAction,
+  loginAction,
+  placeMarketOrderAction,
+  placeSeedOrderAction,
+  reviewLoanAction,
+  saveListingAction,
+  saveSellerProfileAction,
+  signupAction,
+  type ActionState,
+} from "@/app/actions";
+import { CROPS, LOAN_PURPOSES, MARKET_CATEGORIES, NIGERIAN_STATES, US_STATES } from "@/lib/constants";
+
+const initial: ActionState = {};
+
+function FieldError({ id, message }: { id: string; message?: string }) {
+  if (!message) return null;
+  return <p className="error-text" id={id}>{message}</p>;
+}
+
+function useFields(initialFields: Record<string, string>) {
+  const [fields, setFields] = useState(initialFields);
+  function set(name: string, value: string) {
+    setFields((current) => ({ ...current, [name]: value }));
+  }
+  function bind(name: string) {
+    return {
+      name,
+      value: fields[name] ?? "",
+      onChange: (event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
+        set(name, event.target.value),
+    };
+  }
+  return { fields, set, bind };
+}
+
+export function LoginForm({ next }: { next?: string }) {
+  const [state, action, pending] = useActionState(loginAction, initial);
+  const { bind } = useFields({ email: "", password: "" });
+  return (
+    <form action={action} noValidate>
+      {state.error ? <p className="form-error" role="alert">{state.error}</p> : null}
+      {next ? <input type="hidden" name="next" value={next} /> : null}
+      <div className="field">
+        <label htmlFor="email">Email</label>
+        <input id="email" type="email" autoComplete="email" required aria-invalid={Boolean(state.fieldErrors?.email)} aria-describedby={state.fieldErrors?.email ? "email-error" : undefined} {...bind("email")} />
+        <FieldError id="email-error" message={state.fieldErrors?.email} />
+      </div>
+      <div className="field">
+        <label htmlFor="password">Password</label>
+        <input id="password" type="password" autoComplete="current-password" required aria-invalid={Boolean(state.fieldErrors?.password)} aria-describedby={state.fieldErrors?.password ? "password-error" : undefined} {...bind("password")} />
+        <FieldError id="password-error" message={state.fieldErrors?.password} />
+      </div>
+      <button className="btn btn-forest btn-block" type="submit" disabled={pending}>{pending ? "Logging in…" : "Log in"}</button>
+    </form>
+  );
+}
+
+export function SignupForm() {
+  const [state, action, pending] = useActionState(signupAction, initial);
+  const [role, setRole] = useState("farmer");
+  const { bind } = useFields({ name: "", email: "", phone: "", password: "" });
+  return (
+    <form action={action} noValidate>
+      {state.error ? <p className="form-error" role="alert">{state.error}</p> : null}
+      <fieldset className="field" style={{ border: 0, padding: 0, margin: "0 0 14px" }}>
+        <legend style={{ fontWeight: 700, marginBottom: 8 }}>I am joining as</legend>
+        <label className="card choice">
+          <input type="radio" name="role" value="farmer" checked={role === "farmer"} onChange={() => setRole("farmer")} />
+          <span><strong>Farmer or buyer</strong><span className="muted small">Apply for loans, buy seeds, and order US produce.</span></span>
+        </label>
+        <label className="card choice">
+          <input type="radio" name="role" value="seller" checked={role === "seller"} onChange={() => setRole("seller")} />
+          <span><strong>Farmer in the USA</strong><span className="muted small">Create a seller profile and list produce.</span></span>
+        </label>
+        <FieldError id="role-error" message={state.fieldErrors?.role} />
+      </fieldset>
+      <div className="field">
+        <label htmlFor="name">Full name</label>
+        <input id="name" autoComplete="name" required aria-invalid={Boolean(state.fieldErrors?.name)} {...bind("name")} />
+        <FieldError id="name-error" message={state.fieldErrors?.name} />
+      </div>
+      <div className="field">
+        <label htmlFor="email">Email</label>
+        <input id="email" type="email" autoComplete="email" required aria-invalid={Boolean(state.fieldErrors?.email)} {...bind("email")} />
+        <FieldError id="email-error" message={state.fieldErrors?.email} />
+      </div>
+      <div className="field">
+        <label htmlFor="phone">Phone</label>
+        <input id="phone" type="tel" autoComplete="tel" required aria-invalid={Boolean(state.fieldErrors?.phone)} {...bind("phone")} />
+        <p className="hint">Include the country or area code if you have one.</p>
+        <FieldError id="phone-error" message={state.fieldErrors?.phone} />
+      </div>
+      <div className="field">
+        <label htmlFor="password">Password</label>
+        <input id="password" type="password" autoComplete="new-password" required aria-invalid={Boolean(state.fieldErrors?.password)} {...bind("password")} />
+        <p className="hint">At least 8 characters, with a letter and a number.</p>
+        <FieldError id="password-error" message={state.fieldErrors?.password} />
+      </div>
+      <button className="btn btn-forest btn-block" type="submit" disabled={pending}>{pending ? "Creating account…" : "Create account"}</button>
+    </form>
+  );
+}
+
+export function LoanForm() {
+  const [state, action, pending] = useActionState(applyLoanAction, initial);
+  const { bind } = useFields({
+    amount: "", purpose: "", farmName: "", farmLocation: "", farmSize: "", crop: "", years: "", notes: "",
+  });
+  return (
+    <form action={action} noValidate>
+      {state.error ? <p className="form-error" role="alert">{state.error}</p> : null}
+      <div className="field">
+        <label htmlFor="amount">Loan amount (₦)</label>
+        <input id="amount" inputMode="numeric" required aria-invalid={Boolean(state.fieldErrors?.amount)} {...bind("amount")} />
+        <p className="hint">Between ₦50,000 and ₦5,000,000.</p>
+        <FieldError id="amount-error" message={state.fieldErrors?.amount} />
+      </div>
+      <div className="field">
+        <label htmlFor="purpose">Purpose</label>
+        <select id="purpose" required aria-invalid={Boolean(state.fieldErrors?.purpose)} {...bind("purpose")}>
+          <option value="" disabled>Choose a purpose</option>
+          {LOAN_PURPOSES.map((purpose) => <option key={purpose}>{purpose}</option>)}
+        </select>
+        <FieldError id="purpose-error" message={state.fieldErrors?.purpose} />
+      </div>
+      <div className="field">
+        <label htmlFor="farmName">Farm name</label>
+        <input id="farmName" required aria-invalid={Boolean(state.fieldErrors?.farmName)} {...bind("farmName")} />
+        <FieldError id="farmName-error" message={state.fieldErrors?.farmName} />
+      </div>
+      <div className="field">
+        <label htmlFor="farmLocation">Farm location</label>
+        <input id="farmLocation" placeholder="Town and state" required aria-invalid={Boolean(state.fieldErrors?.farmLocation)} {...bind("farmLocation")} />
+        <FieldError id="farmLocation-error" message={state.fieldErrors?.farmLocation} />
+      </div>
+      <div className="field">
+        <label htmlFor="farmSize">Farm size (hectares)</label>
+        <input id="farmSize" inputMode="decimal" required aria-invalid={Boolean(state.fieldErrors?.farmSize)} {...bind("farmSize")} />
+        <FieldError id="farmSize-error" message={state.fieldErrors?.farmSize} />
+      </div>
+      <div className="field">
+        <label htmlFor="crop">Primary crop</label>
+        <select id="crop" required aria-invalid={Boolean(state.fieldErrors?.crop)} {...bind("crop")}>
+          <option value="" disabled>Choose a crop</option>
+          {CROPS.map((crop) => <option key={crop}>{crop}</option>)}
+        </select>
+        <FieldError id="crop-error" message={state.fieldErrors?.crop} />
+      </div>
+      <div className="field">
+        <label htmlFor="years">Years farming</label>
+        <input id="years" inputMode="numeric" required aria-invalid={Boolean(state.fieldErrors?.years)} {...bind("years")} />
+        <FieldError id="years-error" message={state.fieldErrors?.years} />
+      </div>
+      <div className="field">
+        <label htmlFor="notes">Notes for Topasu staff (optional)</label>
+        <textarea id="notes" maxLength={500} {...bind("notes")} />
+        <FieldError id="notes-error" message={state.fieldErrors?.notes} />
+      </div>
+      <button className="btn btn-forest btn-block" type="submit" disabled={pending}>{pending ? "Submitting…" : "Submit application"}</button>
+    </form>
+  );
+}
+
+export function ReviewForm({ id }: { id: string }) {
+  const [state, action, pending] = useActionState(reviewLoanAction, initial);
+  const { bind } = useFields({ note: "" });
+  return (
+    <form action={action}>
+      {state.error ? <p className="form-error" role="alert">{state.error}</p> : null}
+      <input type="hidden" name="id" value={id} />
+      <div className="field">
+        <label htmlFor="note">Note to the farmer</label>
+        <textarea id="note" placeholder="Optional for approval. Required if you reject." aria-invalid={Boolean(state.fieldErrors?.note)} {...bind("note")} />
+        <FieldError id="note-error" message={state.fieldErrors?.note} />
+      </div>
+      <div className="stack-actions">
+        <button className="btn btn-forest" type="submit" name="decision" value="approved" disabled={pending}>Approve</button>
+        <button className="btn btn-danger" type="submit" name="decision" value="rejected" disabled={pending}>Reject</button>
+      </div>
+    </form>
+  );
+}
+
+function DeliveryFields({
+  state,
+  regions,
+  regionLabel,
+  bind,
+}: {
+  state: ActionState;
+  regions?: string[];
+  regionLabel: string;
+  bind: (name: string) => {
+    name: string;
+    value: string;
+    onChange: (event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => void;
+  };
+}) {
+  return (
+    <>
+      <div className="field">
+        <label htmlFor="name">Full name</label>
+        <input id="name" required aria-invalid={Boolean(state.fieldErrors?.name)} {...bind("name")} />
+        <FieldError id="name-error" message={state.fieldErrors?.name} />
+      </div>
+      <div className="field">
+        <label htmlFor="phone">Phone</label>
+        <input id="phone" type="tel" required aria-invalid={Boolean(state.fieldErrors?.phone)} {...bind("phone")} />
+        <FieldError id="phone-error" message={state.fieldErrors?.phone} />
+      </div>
+      <div className="field">
+        <label htmlFor="address">Delivery address</label>
+        <input id="address" required aria-invalid={Boolean(state.fieldErrors?.address)} {...bind("address")} />
+        <FieldError id="address-error" message={state.fieldErrors?.address} />
+      </div>
+      <div className="field">
+        <label htmlFor="city">City</label>
+        <input id="city" required aria-invalid={Boolean(state.fieldErrors?.city)} {...bind("city")} />
+        <FieldError id="city-error" message={state.fieldErrors?.city} />
+      </div>
+      <div className="field">
+        <label htmlFor="region">{regionLabel}</label>
+        {regions ? (
+          <select id="region" required aria-invalid={Boolean(state.fieldErrors?.region)} {...bind("region")}>
+            <option value="" disabled>Choose {regionLabel.toLowerCase()}</option>
+            {regions.map((region) => <option key={region}>{region}</option>)}
+          </select>
+        ) : (
+          <input id="region" required aria-invalid={Boolean(state.fieldErrors?.region)} {...bind("region")} />
+        )}
+        <FieldError id="region-error" message={state.fieldErrors?.region} />
+      </div>
+    </>
+  );
+}
+
+export function SeedCheckoutForm({ name, phone }: { name: string; phone: string }) {
+  const [state, action, pending] = useActionState(placeSeedOrderAction, initial);
+  const { bind } = useFields({ name, phone, address: "", city: "", region: "" });
+  return (
+    <form action={action} noValidate>
+      {state.error ? <p className="form-error" role="alert">{state.error}</p> : null}
+      <DeliveryFields state={state} regions={NIGERIAN_STATES} regionLabel="State" bind={bind} />
+      <div className="notice" role="note">
+        <p style={{ margin: 0 }}>Payment is a placeholder in this version. No card is charged. Confirming places the order.</p>
+      </div>
+      <button className="btn btn-forest btn-block" type="submit" disabled={pending}>{pending ? "Placing order…" : "Place order"}</button>
+    </form>
+  );
+}
+
+export function MarketCheckoutForm({ name, phone }: { name: string; phone: string }) {
+  const [state, action, pending] = useActionState(placeMarketOrderAction, initial);
+  const { bind } = useFields({ name, phone, address: "", city: "", region: "" });
+  return (
+    <form action={action} noValidate>
+      {state.error ? <p className="form-error" role="alert">{state.error}</p> : null}
+      <DeliveryFields state={state} regionLabel="State or region" bind={bind} />
+      <div className="notice" role="note">
+        <p style={{ margin: 0 }}>Payment is a placeholder in this version. No card is charged. The farm sees the order after you confirm.</p>
+      </div>
+      <button className="btn btn-forest btn-block" type="submit" disabled={pending}>{pending ? "Placing order…" : "Place order"}</button>
+    </form>
+  );
+}
+
+export function SellerProfileForm({
+  farmName = "",
+  city = "",
+  stateName = "",
+  bio = "",
+}: {
+  farmName?: string;
+  city?: string;
+  stateName?: string;
+  bio?: string;
+}) {
+  const [state, action, pending] = useActionState(saveSellerProfileAction, initial);
+  const { bind } = useFields({ farmName, city, state: stateName, bio });
+  return (
+    <form action={action} noValidate>
+      {state.error ? <p className="form-error" role="alert">{state.error}</p> : null}
+      <div className="field">
+        <label htmlFor="farmName">Farm name</label>
+        <input id="farmName" required aria-invalid={Boolean(state.fieldErrors?.farmName)} {...bind("farmName")} />
+        <FieldError id="farmName-error" message={state.fieldErrors?.farmName} />
+      </div>
+      <div className="field">
+        <label htmlFor="city">City</label>
+        <input id="city" required aria-invalid={Boolean(state.fieldErrors?.city)} {...bind("city")} />
+        <FieldError id="city-error" message={state.fieldErrors?.city} />
+      </div>
+      <div className="field">
+        <label htmlFor="state">State</label>
+        <select id="state" required aria-invalid={Boolean(state.fieldErrors?.state)} {...bind("state")}>
+          <option value="" disabled>Choose a state</option>
+          {US_STATES.map((stateOption) => <option key={stateOption}>{stateOption}</option>)}
+        </select>
+        <FieldError id="state-error" message={state.fieldErrors?.state} />
+      </div>
+      <div className="field">
+        <label htmlFor="bio">Farm story</label>
+        <textarea id="bio" maxLength={400} {...bind("bio")} />
+        <FieldError id="bio-error" message={state.fieldErrors?.bio} />
+      </div>
+      <button className="btn btn-forest btn-block" type="submit" disabled={pending}>{pending ? "Saving…" : "Save profile"}</button>
+    </form>
+  );
+}
+
+export function ListingForm({
+  listing,
+}: {
+  listing?: {
+    id: string;
+    name: string;
+    category: string;
+    description: string;
+    price: string;
+    unit: string;
+    stock: number;
+    active: boolean;
+  };
+}) {
+  const [state, action, pending] = useActionState(saveListingAction, initial);
+  const { bind } = useFields({
+    name: listing?.name ?? "",
+    category: listing?.category ?? "",
+    description: listing?.description ?? "",
+    price: listing?.price ?? "",
+    unit: listing?.unit ?? "",
+    stock: listing ? String(listing.stock) : "",
+    active: listing?.active === false ? "no" : "yes",
+  });
+  return (
+    <form action={action} noValidate>
+      {state.error ? <p className="form-error" role="alert">{state.error}</p> : null}
+      {listing ? <input type="hidden" name="id" value={listing.id} /> : null}
+      <div className="field">
+        <label htmlFor="name">Product name</label>
+        <input id="name" required aria-invalid={Boolean(state.fieldErrors?.name)} {...bind("name")} />
+        <FieldError id="name-error" message={state.fieldErrors?.name} />
+      </div>
+      <div className="field">
+        <label htmlFor="category">Category</label>
+        <select id="category" required aria-invalid={Boolean(state.fieldErrors?.category)} {...bind("category")}>
+          <option value="" disabled>Choose a category</option>
+          {MARKET_CATEGORIES.map((category) => <option key={category}>{category}</option>)}
+        </select>
+        <FieldError id="category-error" message={state.fieldErrors?.category} />
+      </div>
+      <div className="field">
+        <label htmlFor="description">Description</label>
+        <textarea id="description" required aria-invalid={Boolean(state.fieldErrors?.description)} {...bind("description")} />
+        <FieldError id="description-error" message={state.fieldErrors?.description} />
+      </div>
+      <div className="field">
+        <label htmlFor="price">Price (USD)</label>
+        <input id="price" inputMode="decimal" required aria-invalid={Boolean(state.fieldErrors?.price)} {...bind("price")} />
+        <FieldError id="price-error" message={state.fieldErrors?.price} />
+      </div>
+      <div className="field">
+        <label htmlFor="unit">Unit</label>
+        <input id="unit" placeholder="e.g. 10 lb carton" required aria-invalid={Boolean(state.fieldErrors?.unit)} {...bind("unit")} />
+        <FieldError id="unit-error" message={state.fieldErrors?.unit} />
+      </div>
+      <div className="field">
+        <label htmlFor="stock">Stock</label>
+        <input id="stock" inputMode="numeric" required aria-invalid={Boolean(state.fieldErrors?.stock)} {...bind("stock")} />
+        <FieldError id="stock-error" message={state.fieldErrors?.stock} />
+      </div>
+      {listing ? (
+        <div className="field">
+          <label htmlFor="active">Listing status</label>
+          <select id="active" {...bind("active")}>
+            <option value="yes">Visible to buyers</option>
+            <option value="no">Hidden</option>
+          </select>
+        </div>
+      ) : null}
+      <button className="btn btn-forest btn-block" type="submit" disabled={pending}>{pending ? "Saving…" : listing ? "Save listing" : "Publish listing"}</button>
+    </form>
+  );
+}

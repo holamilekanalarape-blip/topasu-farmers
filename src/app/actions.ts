@@ -1,0 +1,441 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { clearSession, createSession, getCurrentUser, homeFor, requireUser } from "@/lib/auth";
+import { query, withTransaction } from "@/lib/db";
+import { hashPassword, verifyPassword } from "@/lib/password";
+import {
+  emailError,
+  passwordError,
+  phoneError,
+  positiveInt,
+  positiveNumber,
+  required,
+  type FieldErrors,
+} from "@/lib/validate";
+
+export type ActionState = {
+  error?: string;
+  fieldErrors?: FieldErrors;
+  success?: string;
+};
+
+function text(form: FormData, key: string) {
+  return String(form.get(key) ?? "").trim();
+}
+
+function fail(fieldErrors: FieldErrors, error = "Please fix the highlighted fields."): ActionState {
+  return { error, fieldErrors };
+}
+
+export async function signupAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  const name = text(form, "name");
+  const email = text(form, "email").toLowerCase();
+  const phone = text(form, "phone");
+  const password = String(form.get("password") ?? "");
+  const role = text(form, "role");
+  const fieldErrors: FieldErrors = {
+    name: required(name, "Full name"),
+    email: emailError(email),
+    phone: phoneError(phone),
+    password: passwordError(password),
+    role: role === "farmer" || role === "seller" ? "" : "Choose whether you are a farmer or a US seller.",
+  };
+  if (Object.values(fieldErrors).some(Boolean)) return fail(fieldErrors);
+
+  const existing = await query("select id from users where email = $1", [email]);
+  if (existing.rowCount) return fail({ email: "An account with this email already exists. Log in instead." });
+
+  const inserted = await query<{ id: string }>(
+    "insert into users (email, password_hash, name, phone, role) values ($1, $2, $3, $4, $5) returning id",
+    [email, await hashPassword(password), name, phone, role],
+  );
+  await createSession(inserted.rows[0].id);
+  redirect(role === "seller" ? "/sell/profile" : "/");
+}
+
+export async function loginAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  const email = text(form, "email").toLowerCase();
+  const password = String(form.get("password") ?? "");
+  const fieldErrors: FieldErrors = {
+    email: emailError(email),
+    password: password ? "" : "Enter your password.",
+  };
+  if (Object.values(fieldErrors).some(Boolean)) return fail(fieldErrors);
+
+  const result = await query<{ id: string; password_hash: string; role: "farmer" | "seller" | "admin" }>(
+    "select id, password_hash, role from users where email = $1",
+    [email],
+  );
+  const user = result.rows[0];
+  if (!user || !(await verifyPassword(password, user.password_hash))) {
+    return { error: "Email or password is incorrect." };
+  }
+  await createSession(user.id);
+  const next = text(form, "next");
+  redirect(next.startsWith("/") && !next.startsWith("//") ? next : homeFor(user.role));
+}
+
+export async function logoutAction() {
+  await clearSession();
+  redirect("/");
+}
+
+export async function applyLoanAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  const user = await requireUser(["farmer"]);
+  const amount = text(form, "amount");
+  const purpose = text(form, "purpose");
+  const farmName = text(form, "farmName");
+  const farmLocation = text(form, "farmLocation");
+  const farmSize = text(form, "farmSize");
+  const crop = text(form, "crop");
+  const years = text(form, "years");
+  const notes = text(form, "notes");
+  const fieldErrors: FieldErrors = {
+    amount: positiveInt(amount, "Loan amount", 50000, 5000000),
+    purpose: required(purpose, "Purpose"),
+    farmName: required(farmName, "Farm name"),
+    farmLocation: required(farmLocation, "Farm location"),
+    farmSize: positiveNumber(farmSize, "Farm size", 0.1, 500),
+    crop: required(crop, "Primary crop"),
+    years: positiveInt(years, "Years farming", 0, 80),
+  };
+  if (notes.length > 500) fieldErrors.notes = "Keep notes under 500 characters.";
+  if (Object.values(fieldErrors).some(Boolean)) return fail(fieldErrors);
+
+  const inserted = await query<{ id: string }>(
+    `insert into loan_applications
+      (user_id, amount_ngn, purpose, farm_name, farm_location, farm_size_ha, primary_crop, years_farming, notes)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+     returning id`,
+    [user.id, Number(amount), purpose, farmName, farmLocation, Number(farmSize), crop, Number(years), notes],
+  );
+  revalidatePath("/loans");
+  redirect(`/loans/${inserted.rows[0].id}`);
+}
+
+export async function reviewLoanAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  const admin = await requireUser(["admin"]);
+  const id = text(form, "id");
+  const decision = text(form, "decision");
+  const note = text(form, "note");
+  if (decision !== "approved" && decision !== "rejected") return { error: "Choose approve or reject." };
+  if (decision === "rejected" && note.length < 4) {
+    return fail({ note: "Add a short reason so the farmer knows why the application was rejected." });
+  }
+  const updated = await query(
+    `update loan_applications
+     set status = $1, review_note = $2, reviewed_by = $3, reviewed_at = now()
+     where id = $4 and status = 'pending'
+     returning id`,
+    [decision, note, admin.id, id],
+  );
+  if (!updated.rowCount) return { error: "This application is no longer waiting for review." };
+  revalidatePath("/admin");
+  revalidatePath(`/admin/loans/${id}`);
+  revalidatePath("/loans");
+  redirect(`/admin/loans/${id}`);
+}
+
+export async function addSeedToCartAction(form: FormData) {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login?next=/seeds");
+  if (user.role !== "farmer") redirect("/seeds");
+  const productId = text(form, "productId");
+  const quantity = Math.max(1, Number(text(form, "quantity") || "1"));
+  const product = await query<{ stock: number }>("select stock from seed_products where id = $1", [productId]);
+  if (!product.rows[0]) redirect("/seeds");
+  if (product.rows[0].stock < 1) redirect(`/seeds/${productId}?error=stock`);
+  await query(
+    `insert into seed_cart_items (user_id, product_id, quantity)
+     values ($1, $2, $3)
+     on conflict (user_id, product_id)
+     do update set quantity = least(seed_cart_items.quantity + excluded.quantity, $4)`,
+    [user.id, productId, Math.min(quantity, product.rows[0].stock), product.rows[0].stock],
+  );
+  revalidatePath("/cart");
+  revalidatePath("/seeds");
+  redirect("/cart");
+}
+
+export async function updateSeedCartAction(form: FormData) {
+  const user = await requireUser(["farmer"]);
+  const productId = text(form, "productId");
+  const quantity = Number(text(form, "quantity"));
+  if (!Number.isInteger(quantity) || quantity < 1) {
+    await query("delete from seed_cart_items where user_id = $1 and product_id = $2", [user.id, productId]);
+  } else {
+    const product = await query<{ stock: number }>("select stock from seed_products where id = $1", [productId]);
+    const stock = product.rows[0]?.stock ?? 0;
+    if (stock < 1) {
+      await query("delete from seed_cart_items where user_id = $1 and product_id = $2", [user.id, productId]);
+    } else {
+      await query("update seed_cart_items set quantity = $1 where user_id = $2 and product_id = $3", [
+        Math.min(quantity, stock),
+        user.id,
+        productId,
+      ]);
+    }
+  }
+  revalidatePath("/cart");
+}
+
+export async function placeSeedOrderAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  const user = await requireUser(["farmer"]);
+  const delivery = deliveryFields(form, "nigeria");
+  if (delivery.error) return delivery.error;
+
+  try {
+    const orderId = await withTransaction(async (client) => {
+      const cart = await client.query<{
+        product_id: string;
+        quantity: number;
+        crop: string;
+        variety: string;
+        unit: string;
+        price_ngn: number;
+        stock: number;
+      }>(
+        `select c.product_id, c.quantity, p.crop, p.variety, p.unit, p.price_ngn, p.stock
+         from seed_cart_items c
+         join seed_products p on p.id = c.product_id
+         where c.user_id = $1
+         for update of p`,
+        [user.id],
+      );
+      if (!cart.rowCount) throw new Error("empty");
+      for (const item of cart.rows) {
+        if (item.quantity > item.stock) throw new Error("stock");
+      }
+      const total = cart.rows.reduce((sum, item) => sum + item.price_ngn * item.quantity, 0);
+      const order = await client.query<{ id: string }>(
+        `insert into seed_orders
+          (user_id, total_ngn, delivery_name, delivery_phone, delivery_address, delivery_city, delivery_state, payment_status)
+         values ($1,$2,$3,$4,$5,$6,$7,'placeholder')
+         returning id`,
+        [user.id, total, delivery.name, delivery.phone, delivery.address, delivery.city, delivery.region],
+      );
+      for (const item of cart.rows) {
+        await client.query(
+          `insert into seed_order_items (order_id, product_id, crop, variety, unit, unit_price_ngn, quantity)
+           values ($1,$2,$3,$4,$5,$6,$7)`,
+          [order.rows[0].id, item.product_id, item.crop, item.variety, item.unit, item.price_ngn, item.quantity],
+        );
+        await client.query("update seed_products set stock = stock - $1 where id = $2", [item.quantity, item.product_id]);
+      }
+      await client.query("delete from seed_cart_items where user_id = $1", [user.id]);
+      return order.rows[0].id;
+    });
+    revalidatePath("/cart");
+    revalidatePath("/orders");
+    revalidatePath("/seeds");
+    redirect(`/orders/${orderId}`);
+  } catch (error) {
+    if (error instanceof Error && error.message === "empty") return { error: "Your seed cart is empty." };
+    if (error instanceof Error && error.message === "stock") return { error: "Some items no longer have enough stock. Update your cart and try again." };
+    throw error;
+  }
+}
+
+export async function addMarketToCartAction(form: FormData) {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login?next=/market");
+  if (user.role !== "farmer") redirect("/market");
+  const listingId = text(form, "listingId");
+  const quantity = Math.max(1, Number(text(form, "quantity") || "1"));
+  const listing = await query<{ stock: number; active: boolean }>(
+    "select stock, active from market_listings where id = $1",
+    [listingId],
+  );
+  if (!listing.rows[0] || !listing.rows[0].active) redirect("/market");
+  if (listing.rows[0].stock < 1) redirect(`/market/${listingId}?error=stock`);
+  await query(
+    `insert into market_cart_items (user_id, listing_id, quantity)
+     values ($1, $2, $3)
+     on conflict (user_id, listing_id)
+     do update set quantity = least(market_cart_items.quantity + excluded.quantity, $4)`,
+    [user.id, listingId, Math.min(quantity, listing.rows[0].stock), listing.rows[0].stock],
+  );
+  revalidatePath("/cart");
+  redirect("/cart?tab=market");
+}
+
+export async function updateMarketCartAction(form: FormData) {
+  const user = await requireUser(["farmer"]);
+  const listingId = text(form, "listingId");
+  const quantity = Number(text(form, "quantity"));
+  if (!Number.isInteger(quantity) || quantity < 1) {
+    await query("delete from market_cart_items where user_id = $1 and listing_id = $2", [user.id, listingId]);
+  } else {
+    const listing = await query<{ stock: number }>("select stock from market_listings where id = $1", [listingId]);
+    const stock = listing.rows[0]?.stock ?? 0;
+    if (stock < 1) {
+      await query("delete from market_cart_items where user_id = $1 and listing_id = $2", [user.id, listingId]);
+    } else {
+      await query("update market_cart_items set quantity = $1 where user_id = $2 and listing_id = $3", [
+        Math.min(quantity, stock),
+        user.id,
+        listingId,
+      ]);
+    }
+  }
+  revalidatePath("/cart");
+}
+
+export async function placeMarketOrderAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  const user = await requireUser(["farmer"]);
+  const delivery = deliveryFields(form, "any");
+  if (delivery.error) return delivery.error;
+
+  try {
+    const orderId = await withTransaction(async (client) => {
+      const cart = await client.query<{
+        listing_id: string;
+        quantity: number;
+        name: string;
+        unit: string;
+        price_cents: number;
+        stock: number;
+        seller_id: string;
+        farm_name: string;
+        city: string;
+        state: string;
+        active: boolean;
+      }>(
+        `select c.listing_id, c.quantity, l.name, l.unit, l.price_cents, l.stock, l.seller_id, l.active,
+                coalesce(p.farm_name, u.name) as farm_name, coalesce(p.city, '') as city, coalesce(p.state, '') as state
+         from market_cart_items c
+         join market_listings l on l.id = c.listing_id
+         join users u on u.id = l.seller_id
+         left join seller_profiles p on p.user_id = l.seller_id
+         where c.user_id = $1
+         for update of l`,
+        [user.id],
+      );
+      if (!cart.rowCount) throw new Error("empty");
+      for (const item of cart.rows) {
+        if (!item.active || item.quantity > item.stock) throw new Error("stock");
+      }
+      const total = cart.rows.reduce((sum, item) => sum + item.price_cents * item.quantity, 0);
+      const order = await client.query<{ id: string }>(
+        `insert into market_orders
+          (buyer_id, total_cents, delivery_name, delivery_phone, delivery_address, delivery_city, delivery_region, payment_status)
+         values ($1,$2,$3,$4,$5,$6,$7,'placeholder')
+         returning id`,
+        [user.id, total, delivery.name, delivery.phone, delivery.address, delivery.city, delivery.region],
+      );
+      for (const item of cart.rows) {
+        const location = [item.city, item.state].filter(Boolean).join(", ");
+        await client.query(
+          `insert into market_order_items
+            (order_id, listing_id, seller_id, name, unit, unit_price_cents, quantity, farm_name, farm_location)
+           values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+          [order.rows[0].id, item.listing_id, item.seller_id, item.name, item.unit, item.price_cents, item.quantity, item.farm_name, location],
+        );
+        await client.query("update market_listings set stock = stock - $1 where id = $2", [item.quantity, item.listing_id]);
+      }
+      await client.query("delete from market_cart_items where user_id = $1", [user.id]);
+      return order.rows[0].id;
+    });
+    revalidatePath("/cart");
+    revalidatePath("/market");
+    revalidatePath("/market/orders");
+    redirect(`/market/orders/${orderId}`);
+  } catch (error) {
+    if (error instanceof Error && error.message === "empty") return { error: "Your market cart is empty." };
+    if (error instanceof Error && error.message === "stock") return { error: "Some produce is no longer available in that quantity. Update your cart and try again." };
+    throw error;
+  }
+}
+
+export async function saveSellerProfileAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  const user = await requireUser(["seller"]);
+  const farmName = text(form, "farmName");
+  const city = text(form, "city");
+  const state = text(form, "state");
+  const bio = text(form, "bio");
+  const fieldErrors: FieldErrors = {
+    farmName: required(farmName, "Farm name"),
+    city: required(city, "City"),
+    state: required(state, "State"),
+  };
+  if (bio.length > 400) fieldErrors.bio = "Keep the farm story under 400 characters.";
+  if (Object.values(fieldErrors).some(Boolean)) return fail(fieldErrors);
+  await query(
+    `insert into seller_profiles (user_id, farm_name, city, state, bio, updated_at)
+     values ($1,$2,$3,$4,$5, now())
+     on conflict (user_id) do update
+     set farm_name = excluded.farm_name, city = excluded.city, state = excluded.state, bio = excluded.bio, updated_at = now()`,
+    [user.id, farmName, city, state, bio],
+  );
+  revalidatePath("/sell");
+  revalidatePath("/market");
+  redirect("/sell");
+}
+
+export async function saveListingAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  const user = await requireUser(["seller"]);
+  const profile = await query("select user_id from seller_profiles where user_id = $1", [user.id]);
+  if (!profile.rowCount) return { error: "Save your farm profile before listing produce." };
+
+  const id = text(form, "id");
+  const name = text(form, "name");
+  const category = text(form, "category");
+  const description = text(form, "description");
+  const price = text(form, "price");
+  const unit = text(form, "unit");
+  const stock = text(form, "stock");
+  const fieldErrors: FieldErrors = {
+    name: required(name, "Product name"),
+    category: required(category, "Category"),
+    description: required(description, "Description"),
+    price: "",
+    unit: required(unit, "Unit"),
+    stock: positiveInt(stock, "Stock", 0, 100000),
+  };
+  const priceNumber = Number(price);
+  if (!price || !Number.isFinite(priceNumber) || priceNumber <= 0) fieldErrors.price = "Enter a price greater than zero.";
+  if (description.length > 500) fieldErrors.description = "Keep the description under 500 characters.";
+  if (Object.values(fieldErrors).some(Boolean)) return fail(fieldErrors);
+
+  const cents = Math.round(priceNumber * 100);
+  if (id) {
+    const updated = await query(
+      `update market_listings
+       set name=$1, category=$2, description=$3, price_cents=$4, unit=$5, stock=$6, active = $7
+       where id=$8 and seller_id=$9
+       returning id`,
+      [name, category, description, cents, unit, Number(stock), text(form, "active") !== "no", id, user.id],
+    );
+    if (!updated.rowCount) return { error: "That listing could not be updated." };
+  } else {
+    await query(
+      `insert into market_listings (seller_id, name, category, description, price_cents, unit, stock)
+       values ($1,$2,$3,$4,$5,$6,$7)`,
+      [user.id, name, category, description, cents, unit, Number(stock)],
+    );
+  }
+  revalidatePath("/sell");
+  revalidatePath("/market");
+  redirect("/sell");
+}
+
+function deliveryFields(form: FormData, mode: "nigeria" | "any") {
+  const name = text(form, "name");
+  const phone = text(form, "phone");
+  const address = text(form, "address");
+  const city = text(form, "city");
+  const region = text(form, "region");
+  const fieldErrors: FieldErrors = {
+    name: required(name, "Full name"),
+    phone: phoneError(phone),
+    address: required(address, "Delivery address"),
+    city: required(city, "City"),
+    region: required(region, mode === "nigeria" ? "State" : "State or region"),
+  };
+  if (Object.values(fieldErrors).some(Boolean)) {
+    return { error: fail(fieldErrors), name, phone, address, city, region };
+  }
+  return { error: null, name, phone, address, city, region };
+}
