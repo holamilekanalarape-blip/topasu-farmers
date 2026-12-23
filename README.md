@@ -28,19 +28,11 @@ Open http://localhost:3000.
 
 Do not commit a `.env` file. Set `DATABASE_URL` in the environment.
 
-## Test logins
+## Accounts
 
-These accounts are sample data for trying the app. They are not real people.
+Create a farmer or US seller account from the sign-up page. Sample farms, seeds, listings, and loans stay in the catalogue so the app is not empty, but those sample accounts do not have published passwords.
 
-| Role | Email | Password |
-| --- | --- | --- |
-| Farmer | amina@topasu.demo | AminaFarmer1 |
-| US seller | james@topasu.demo | IowaSeller1 |
-| Admin | admin@topasu.demo | TopasuAdmin1 |
-
-The farmer account can apply for a loan and order seed. The seller account is Whitaker Family Farm in Ames, Iowa, and can manage listings and seller orders. The admin account opens the loan review queue.
-
-You can also create a new farmer or seller account from the sign-up page.
+Staff review of loan applications uses an admin account. Set `TOPASU_ADMIN_PASSWORD` in the host environment before build or seed. The password is not stored in this repository. If that value is unset, the seed step does not leave a staff account with a known password.
 
 ## Limitations
 
@@ -52,4 +44,4 @@ You can also create a new farmer or seller account from the sign-up page.
 
 ## Hosting
 
-`cursor-app.json` asks the host for Postgres. The host injects `DATABASE_URL`. `npm run build` compiles the app, applies migrations, and loads sample data only when the database is empty.
+`cursor-app.json` asks the host for Postgres. The host injects `DATABASE_URL`. `npm run build` compiles the app, applies migrations, and loads sample data only when the database is empty. Each seed run also replaces passwords on the sample farmer and seller accounts, and sets the staff password from `TOPASU_ADMIN_PASSWORD` when that value is present.

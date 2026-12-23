@@ -29,9 +29,3 @@ export const LOAN_PURPOSES = [
 export const CROPS = ["Maize", "Rice", "Cowpea", "Tomato", "Pepper", "Soybean", "Groundnut", "Sorghum", "Cassava", "Yam", "Other"];
 
 export const MARKET_CATEGORIES = ["Vegetables", "Fruit", "Grains", "Dairy", "Other"];
-
-export const DEMO_ACCOUNTS = [
-  { role: "Farmer", email: "amina@topasu.demo", password: "AminaFarmer1" },
-  { role: "US seller", email: "james@topasu.demo", password: "IowaSeller1" },
-  { role: "Admin", email: "admin@topasu.demo", password: "TopasuAdmin1" },
-];
