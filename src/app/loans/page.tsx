@@ -2,7 +2,7 @@ import Link from "next/link";
 import { EmptyState, PageHeader, SampleBadge, StatusPill } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import { query } from "@/lib/db";
-import { formatDate, formatNgn } from "@/lib/format";
+import { formatDate, formatUsd } from "@/lib/format";
 
 export const metadata = { title: "Farm loans" };
 
@@ -29,8 +29,8 @@ export default async function LoansPage() {
   }
 
   const loans = await query<{
-    id: string; amount_ngn: number; purpose: string; status: string; created_at: Date; is_sample: boolean;
-  }>("select id, amount_ngn, purpose, status, created_at, is_sample from loan_applications where user_id = $1 order by created_at desc", [user.id]);
+    id: string; amount_cents: number; purpose: string; status: string; created_at: Date; is_sample: boolean;
+  }>("select id, amount_cents, purpose, status, created_at, is_sample from loan_applications where user_id = $1 order by created_at desc", [user.id]);
 
   return (
     <>
@@ -45,7 +45,7 @@ export default async function LoansPage() {
           {loans.rows.map((loan) => (
             <Link className="list-item" key={loan.id} href={`/loans/${loan.id}`}>
               <div>
-                <strong>{formatNgn(loan.amount_ngn)}</strong>
+                <strong>{formatUsd(loan.amount_cents)}</strong>
                 <p className="muted small" style={{ margin: "4px 0 0" }}>{loan.purpose}</p>
                 <p className="muted small" style={{ margin: "4px 0 0" }}>{formatDate(loan.created_at)}</p>
               </div>

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { EmptyState, PageHeader, SampleBadge, StatusPill } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { query } from "@/lib/db";
-import { formatDate, formatNgn } from "@/lib/format";
+import { formatDate, formatUsd } from "@/lib/format";
 
 export const metadata = { title: "Loan review" };
 
@@ -11,9 +11,9 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const { status } = await searchParams;
   const filter = status === "approved" || status === "rejected" || status === "pending" ? status : "pending";
   const loans = await query<{
-    id: string; amount_ngn: number; purpose: string; status: string; created_at: Date; is_sample: boolean; name: string; farm_name: string;
+    id: string; amount_cents: number; purpose: string; status: string; created_at: Date; is_sample: boolean; name: string; farm_name: string;
   }>(
-    `select l.id, l.amount_ngn, l.purpose, l.status, l.created_at, l.is_sample, u.name, l.farm_name
+    `select l.id, l.amount_cents, l.purpose, l.status, l.created_at, l.is_sample, u.name, l.farm_name
      from loan_applications l
      join users u on u.id = l.user_id
      where l.status = $1
@@ -41,7 +41,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
             <Link className="list-item" key={loan.id} href={`/admin/loans/${loan.id}`}>
               <div>
                 <strong>{loan.name}</strong>
-                <p className="muted small" style={{ margin: "4px 0 0" }}>{loan.farm_name} · {formatNgn(loan.amount_ngn)}</p>
+                <p className="muted small" style={{ margin: "4px 0 0" }}>{loan.farm_name} · {formatUsd(loan.amount_cents)}</p>
                 <p className="muted small" style={{ margin: "4px 0 0" }}>{formatDate(loan.created_at)}</p>
               </div>
               <div style={{ textAlign: "right" }}>

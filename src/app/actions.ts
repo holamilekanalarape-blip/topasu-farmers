@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { clearSession, createSession, getCurrentUser, homeFor, requireUser } from "@/lib/auth";
 import { LIMITS, normalizePhone, parseSocial, parseWhatsapp } from "@/lib/contacts";
+import { LOAN_MAX_DOLLARS, LOAN_MIN_DOLLARS } from "@/lib/format";
 import { query, withTransaction } from "@/lib/db";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import {
@@ -138,7 +139,7 @@ export async function applyLoanAction(_prev: ActionState, form: FormData): Promi
   const years = text(form, "years");
   const notes = text(form, "notes");
   const fieldErrors: FieldErrors = {
-    amount: positiveInt(amount, "Loan amount", 50000, 5000000),
+    amount: positiveInt(amount, "Loan amount", LOAN_MIN_DOLLARS, LOAN_MAX_DOLLARS),
     purpose: required(purpose, "Purpose", LIMITS.purpose),
     farmName: required(farmName, "Farm name", LIMITS.farmName),
     farmLocation: required(farmLocation, "Farm location", LIMITS.farmLocation),
@@ -151,10 +152,10 @@ export async function applyLoanAction(_prev: ActionState, form: FormData): Promi
 
   const inserted = await query<{ id: string }>(
     `insert into loan_applications
-      (user_id, amount_ngn, purpose, farm_name, farm_location, farm_size_ha, primary_crop, years_farming, notes)
+      (user_id, amount_cents, purpose, farm_name, farm_location, farm_size_ha, primary_crop, years_farming, notes)
      values ($1,$2,$3,$4,$5,$6,$7,$8,$9)
      returning id`,
-    [user.id, Number(amount), purpose, farmName, farmLocation, Number(farmSize), crop, Number(years), notes],
+    [user.id, Number(amount) * 100, purpose, farmName, farmLocation, Number(farmSize), crop, Number(years), notes],
   );
   revalidatePath("/loans");
   redirect(`/loans/${inserted.rows[0].id}`);
@@ -242,10 +243,10 @@ export async function placeSeedOrderAction(_prev: ActionState, form: FormData): 
         crop: string;
         variety: string;
         unit: string;
-        price_ngn: number;
+        price_cents: number;
         stock: number;
       }>(
-        `select c.product_id, c.quantity, p.crop, p.variety, p.unit, p.price_ngn, p.stock
+        `select c.product_id, c.quantity, p.crop, p.variety, p.unit, p.price_cents, p.stock
          from seed_cart_items c
          join seed_products p on p.id = c.product_id
          where c.user_id = $1
@@ -256,19 +257,19 @@ export async function placeSeedOrderAction(_prev: ActionState, form: FormData): 
       for (const item of cart.rows) {
         if (item.quantity > item.stock) throw new Error("stock");
       }
-      const total = cart.rows.reduce((sum, item) => sum + item.price_ngn * item.quantity, 0);
+      const total = cart.rows.reduce((sum, item) => sum + item.price_cents * item.quantity, 0);
       const order = await client.query<{ id: string }>(
         `insert into seed_orders
-          (user_id, total_ngn, delivery_name, delivery_phone, delivery_address, delivery_city, delivery_state, payment_status)
+          (user_id, total_cents, delivery_name, delivery_phone, delivery_address, delivery_city, delivery_state, payment_status)
          values ($1,$2,$3,$4,$5,$6,$7,'placeholder')
          returning id`,
         [user.id, total, delivery.name, delivery.phone, delivery.address, delivery.city, delivery.region],
       );
       for (const item of cart.rows) {
         await client.query(
-          `insert into seed_order_items (order_id, product_id, crop, variety, unit, unit_price_ngn, quantity)
+          `insert into seed_order_items (order_id, product_id, crop, variety, unit, unit_price_cents, quantity)
            values ($1,$2,$3,$4,$5,$6,$7)`,
-          [order.rows[0].id, item.product_id, item.crop, item.variety, item.unit, item.price_ngn, item.quantity],
+          [order.rows[0].id, item.product_id, item.crop, item.variety, item.unit, item.price_cents, item.quantity],
         );
         await client.query("update seed_products set stock = stock - $1 where id = $2", [item.quantity, item.product_id]);
       }

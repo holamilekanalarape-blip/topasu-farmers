@@ -3,19 +3,19 @@ import { notFound } from "next/navigation";
 import { PageHeader, SampleBadge, StatusPill } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { query } from "@/lib/db";
-import { formatDate, formatNgn, shortId } from "@/lib/format";
+import { formatDate, formatUsd, shortId } from "@/lib/format";
 
 export default async function OrderDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser(["farmer"]);
   const { id } = await params;
   const order = await query<{
-    id: string; status: string; total_ngn: number; delivery_name: string; delivery_phone: string;
+    id: string; status: string; total_cents: number; delivery_name: string; delivery_phone: string;
     delivery_address: string; delivery_city: string; delivery_state: string; payment_status: string;
     is_sample: boolean; created_at: Date;
   }>("select * from seed_orders where id = $1 and user_id = $2", [id, user.id]);
   if (!order.rows[0]) notFound();
-  const items = await query<{ variety: string; crop: string; unit: string; unit_price_ngn: number; quantity: number }>(
-    "select variety, crop, unit, unit_price_ngn, quantity from seed_order_items where order_id = $1",
+  const items = await query<{ variety: string; crop: string; unit: string; unit_price_cents: number; quantity: number }>(
+    "select variety, crop, unit, unit_price_cents, quantity from seed_order_items where order_id = $1",
     [id],
   );
   const row = order.rows[0];
@@ -31,10 +31,10 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
         {items.rows.map((item) => (
           <div className="summary-line" key={`${item.variety}-${item.quantity}`}>
             <span>{item.crop} {item.variety} · {item.quantity} × {item.unit}</span>
-            <span>{formatNgn(item.unit_price_ngn * item.quantity)}</span>
+            <span>{formatUsd(item.unit_price_cents * item.quantity)}</span>
           </div>
         ))}
-        <div className="total-line"><span>Total</span><span>{formatNgn(row.total_ngn)}</span></div>
+        <div className="total-line"><span>Total</span><span>{formatUsd(row.total_cents)}</span></div>
       </div>
       <div className="card" style={{ marginTop: 12 }}>
         <h2>Delivery</h2>

@@ -4,20 +4,20 @@ import { SeedCheckoutForm } from "@/components/forms";
 import { PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { query } from "@/lib/db";
-import { formatNgn } from "@/lib/format";
+import { formatUsd } from "@/lib/format";
 
 export const metadata = { title: "Seed checkout" };
 
 export default async function CheckoutPage() {
   const user = await requireUser(["farmer"]);
-  const cart = await query<{ quantity: number; variety: string; price_ngn: number }>(
-    `select c.quantity, p.variety, p.price_ngn
+  const cart = await query<{ quantity: number; variety: string; price_cents: number }>(
+    `select c.quantity, p.variety, p.price_cents
      from seed_cart_items c join seed_products p on p.id = c.product_id
      where c.user_id = $1`,
     [user.id],
   );
   if (!cart.rowCount) redirect("/cart");
-  const total = cart.rows.reduce((sum, item) => sum + item.price_ngn * item.quantity, 0);
+  const total = cart.rows.reduce((sum, item) => sum + item.price_cents * item.quantity, 0);
 
   return (
     <>
@@ -27,10 +27,10 @@ export default async function CheckoutPage() {
         {cart.rows.map((item) => (
           <div className="summary-line" key={item.variety}>
             <span>{item.variety} × {item.quantity}</span>
-            <span>{formatNgn(item.price_ngn * item.quantity)}</span>
+            <span>{formatUsd(item.price_cents * item.quantity)}</span>
           </div>
         ))}
-        <div className="total-line"><span>Total</span><span>{formatNgn(total)}</span></div>
+        <div className="total-line"><span>Total</span><span>{formatUsd(total)}</span></div>
       </div>
       <div className="card">
         <SeedCheckoutForm name={user.name} phone={user.phone} />

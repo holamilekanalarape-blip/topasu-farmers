@@ -63,6 +63,45 @@ async function syncSampleContacts() {
   console.log("seed: sample contacts updated");
 }
 
+async function syncSampleUsdPrices() {
+  const prices = [
+    ["SAMMAZ 15", 1800],
+    ["FARO 44", 2200],
+    ["IT99K-573-1-1", 1200],
+    ["Roma VF", 800],
+    ["Nsukka Yellow", 700],
+    ["TGX 1448-2E", 1600],
+    ["SAMNUT 24", 2000],
+    ["CSR-01", 1400],
+  ];
+  for (const [variety, cents] of prices) {
+    await client.query("update seed_products set price_cents = $2 where variety = $1 and is_sample = true", [variety, cents]);
+  }
+  await client.query(
+    `update loan_applications
+     set amount_cents = case
+       when purpose like 'Buy certified maize%' then 120000
+       when purpose like 'Repair irrigation%' then 65000
+       else amount_cents
+     end
+     where is_sample = true`,
+  );
+  await client.query(
+    `update seed_order_items i
+     set unit_price_cents = p.price_cents
+     from seed_products p, seed_orders o
+     where i.product_id = p.id and i.order_id = o.id and o.is_sample = true`,
+  );
+  await client.query(
+    `update seed_orders o
+     set total_cents = coalesce((
+       select sum(i.unit_price_cents * i.quantity) from seed_order_items i where i.order_id = o.id
+     ), 0)
+     where o.is_sample = true`,
+  );
+  console.log("seed: sample USD prices updated");
+}
+
 async function syncAdminAccount() {
   const configured = process.env.TOPASU_ADMIN_PASSWORD?.trim() ?? "";
   const existing = await client.query("select id from users where email = $1", [ADMIN_EMAIL]);
@@ -127,15 +166,15 @@ try {
     );
 
     await client.query(
-      `insert into seed_products (crop, variety, description, price_ngn, unit, stock, accent, is_sample) values
-        ('Maize', 'SAMMAZ 15', 'Drought-tolerant open-pollinated maize suited to the savanna. Sample catalogue item.', 8500, '5 kg bag', 120, 'gold', true),
-        ('Rice', 'FARO 44', 'Lowland rice variety popular with millers for long grain. Sample catalogue item.', 12000, '10 kg bag', 80, 'leaf', true),
-        ('Cowpea', 'IT99K-573-1-1', 'Striga-resistant cowpea with a short maturity window. Sample catalogue item.', 6400, '2 kg pack', 95, 'clay', true),
-        ('Tomato', 'Roma VF', 'Firm paste tomato for fresh market and processing. Sample catalogue item.', 4200, '50 g tin', 60, 'clay', true),
-        ('Pepper', 'Nsukka Yellow', 'Aromatic yellow pepper seed for home gardens and market gardens. Sample catalogue item.', 3800, '20 g pack', 40, 'gold', true),
-        ('Soybean', 'TGX 1448-2E', 'High-yielding soybean with good nodulation. Sample catalogue item.', 9800, '5 kg bag', 70, 'leaf', true),
-        ('Groundnut', 'SAMNUT 24', 'Early-maturing groundnut with strong pod fill. Sample catalogue item.', 11000, '5 kg bag', 55, 'gold', true),
-        ('Sorghum', 'CSR-01', 'Stay-green sorghum for grain and fodder. Sample catalogue item.', 7200, '5 kg bag', 48, 'leaf', true)`,
+      `insert into seed_products (crop, variety, description, price_cents, unit, stock, accent, is_sample) values
+        ('Maize', 'SAMMAZ 15', 'Drought-tolerant open-pollinated maize suited to the savanna. Sample catalogue item.', 1800, '5 kg bag', 120, 'gold', true),
+        ('Rice', 'FARO 44', 'Lowland rice variety popular with millers for long grain. Sample catalogue item.', 2200, '10 kg bag', 80, 'leaf', true),
+        ('Cowpea', 'IT99K-573-1-1', 'Striga-resistant cowpea with a short maturity window. Sample catalogue item.', 1200, '2 kg pack', 95, 'clay', true),
+        ('Tomato', 'Roma VF', 'Firm paste tomato for fresh market and processing. Sample catalogue item.', 800, '50 g tin', 60, 'clay', true),
+        ('Pepper', 'Nsukka Yellow', 'Aromatic yellow pepper seed for home gardens and market gardens. Sample catalogue item.', 700, '20 g pack', 40, 'gold', true),
+        ('Soybean', 'TGX 1448-2E', 'High-yielding soybean with good nodulation. Sample catalogue item.', 1600, '5 kg bag', 70, 'leaf', true),
+        ('Groundnut', 'SAMNUT 24', 'Early-maturing groundnut with strong pod fill. Sample catalogue item.', 2000, '5 kg bag', 55, 'gold', true),
+        ('Sorghum', 'CSR-01', 'Stay-green sorghum for grain and fodder. Sample catalogue item.', 1400, '5 kg bag', 48, 'leaf', true)`,
     );
 
     await client.query(
@@ -151,25 +190,25 @@ try {
 
     await client.query(
       `insert into loan_applications
-        (user_id, amount_ngn, purpose, farm_name, farm_location, farm_size_ha, primary_crop, years_farming, notes, status, review_note, reviewed_by, reviewed_at, is_sample)
+        (user_id, amount_cents, purpose, farm_name, farm_location, farm_size_ha, primary_crop, years_farming, notes, status, review_note, reviewed_by, reviewed_at, is_sample)
        values
-        ($1, 450000, 'Buy certified maize seed and fertiliser for the coming season', 'Bello Family Farm', 'Kaduna, Kaduna State', 3.5, 'Maize', 6, 'Sample application waiting for staff review.', 'pending', '', null, null, true),
-        ($1, 200000, 'Repair irrigation pump and buy rice seed', 'Bello Family Farm', 'Kaduna, Kaduna State', 3.5, 'Rice', 6, 'Sample application already approved.', 'approved', 'Approved as sample data. No funds were disbursed.', $2, now() - interval '12 days', true)`,
+        ($1, 120000, 'Buy certified maize seed and fertiliser for the coming season', 'Bello Family Farm', 'Kaduna, Kaduna State', 3.5, 'Maize', 6, 'Sample application waiting for staff review.', 'pending', '', null, null, true),
+        ($1, 65000, 'Repair irrigation pump and buy rice seed', 'Bello Family Farm', 'Kaduna, Kaduna State', 3.5, 'Rice', 6, 'Sample application already approved.', 'approved', 'Approved as sample data. No funds were disbursed.', $2, now() - interval '12 days', true)`,
       [byEmail["amina@topasu.demo"], byEmail["admin@topasu.demo"]],
     );
 
-    const maize = await client.query("select id, crop, variety, unit, price_ngn from seed_products where variety = 'SAMMAZ 15'");
+    const maize = await client.query("select id, crop, variety, unit, price_cents from seed_products where variety = 'SAMMAZ 15'");
     const order = await client.query(
       `insert into seed_orders
-        (user_id, status, total_ngn, delivery_name, delivery_phone, delivery_address, delivery_city, delivery_state, payment_status, is_sample)
-       values ($1, 'placed', 17000, 'Amina Bello', '+15550104', '12 Farm Road', 'Kaduna', 'Kaduna', 'placeholder', true)
+        (user_id, status, total_cents, delivery_name, delivery_phone, delivery_address, delivery_city, delivery_state, payment_status, is_sample)
+       values ($1, 'placed', 3600, 'Amina Bello', '+15550104', '12 Farm Road', 'Kaduna', 'Kaduna', 'placeholder', true)
        returning id`,
       [byEmail["amina@topasu.demo"]],
     );
     await client.query(
-      `insert into seed_order_items (order_id, product_id, crop, variety, unit, unit_price_ngn, quantity)
+      `insert into seed_order_items (order_id, product_id, crop, variety, unit, unit_price_cents, quantity)
        values ($1, $2, $3, $4, $5, $6, 2)`,
-      [order.rows[0].id, maize.rows[0].id, maize.rows[0].crop, maize.rows[0].variety, maize.rows[0].unit, maize.rows[0].price_ngn],
+      [order.rows[0].id, maize.rows[0].id, maize.rows[0].crop, maize.rows[0].variety, maize.rows[0].unit, maize.rows[0].price_cents],
     );
     await client.query("update seed_products set stock = stock - 2 where id = $1", [maize.rows[0].id]);
 
@@ -181,6 +220,7 @@ try {
 
   await rotateSamplePasswords();
   await syncSampleContacts();
+  await syncSampleUsdPrices();
   await syncAdminAccount();
 } catch (error) {
   await client.query("rollback").catch(() => {});
