@@ -6,7 +6,7 @@ export function pgClientConfig(connectionString: string) {
   if (isLocalConnection(connection)) return { connectionString: connection };
   return {
     connectionString: withoutSslQuery(connection),
-    ssl: { rejectUnauthorized: false },
+    ssl: { rejectUnauthorized: true },
   };
 }
 

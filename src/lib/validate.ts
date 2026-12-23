@@ -47,3 +47,21 @@ export function positiveNumber(value: string, label: string, min: number, max: n
 export function firstError(errors: FieldErrors) {
   return Object.values(errors).find(Boolean) ?? "";
 }
+
+export function safeInternalPath(value: string) {
+  const path = value.trim();
+  if (!isSafeInternalPath(path)) return "";
+  let decoded = path;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    return "";
+  }
+  return isSafeInternalPath(decoded) ? path : "";
+}
+
+function isSafeInternalPath(path: string) {
+  if (!path.startsWith("/") || path.startsWith("//") || path.startsWith("/\\")) return false;
+  if (path.includes("\\") || path.includes("://") || path.includes("\0")) return false;
+  return !/[\u0000-\u001F\u007F]/.test(path);
+}
