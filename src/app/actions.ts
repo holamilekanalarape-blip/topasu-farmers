@@ -87,15 +87,14 @@ function safeActionError(error: unknown, fallback: string) {
   }
   const message = error instanceof Error ? error.message : "";
   const code = error && typeof error === "object" && "code" in error ? String((error as { code?: string }).code ?? "") : "";
-  const detail = (code || message).replace(/postgres(ql)?:\/\/\S+/gi, "[database]").slice(0, 160);
-  console.error("auth action failed", detail);
+  console.error("auth action failed", code || message.slice(0, 180));
   if (code === "42P01" || /relation .* does not exist/i.test(message)) {
     return { error: `${fallback} A required account table is missing. Please try again in a moment.` };
   }
   if (/DATABASE_URL|ECONNREFUSED|timeout|SSL|certificate/i.test(message)) {
     return { error: `${fallback} The account service could not reach the database.` };
   }
-  return { error: `${fallback} ${detail || "Please try again."}` };
+  return { error: `${fallback} Please try again.` };
 }
 
 export async function signupAction(_prev: ActionState, form: FormData): Promise<ActionState> {

@@ -8,6 +8,7 @@
     "build": "next build && node scripts/migrate.mjs && node scripts/seed.mjs",
     "start": "next start -H 0.0.0.0",
     "typecheck": "tsc --noEmit",
+    "test:auth-origin": "node scripts/auth-origin.test.mjs",
     "db:setup": "node scripts/migrate.mjs && node scripts/seed.mjs"
   },
   "dependencies": {

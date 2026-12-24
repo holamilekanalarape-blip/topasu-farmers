@@ -27,7 +27,7 @@ npm run dev
 
 Open http://localhost:3000.
 
-`npm run db:setup` applies `migrations/` and loads sample data only when the users table is empty. For a production-style run, use `npm run build` and `npm start`. The app listens on `0.0.0.0` and uses the `PORT` environment variable when the host sets one.
+`npm run db:setup` applies `migrations/` and loads sample data only when the users table is empty. `npm run test:auth-origin` checks that login still works when the browser Origin is the published host and the request reaches the app through a proxy. For a production-style run, use `npm run build` and `npm start`. The app listens on `0.0.0.0` and uses the `PORT` environment variable when the host sets one.
 
 Do not commit a `.env` file. Set `DATABASE_URL` in the environment. Ask Topasu uses `OPENAI_API_KEY` on the server. If that key is missing, the assistant shows an unavailable message and the rest of the app still works.
 
