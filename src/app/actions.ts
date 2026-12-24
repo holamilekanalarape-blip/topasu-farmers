@@ -7,7 +7,7 @@ import { LIMITS, normalizePhone, parseSocial, parseWhatsapp } from "@/lib/contac
 import { CROPS, LOAN_PURPOSES, MARKET_CATEGORIES, US_STATES } from "@/lib/constants";
 import { LOAN_MAX_DOLLARS, LOAN_MIN_DOLLARS } from "@/lib/format";
 import { isUuid } from "@/lib/ids";
-import { query, withTransaction } from "@/lib/db";
+import { ensureDatabase, query, withTransaction } from "@/lib/db";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import {
   PAYMENTS_COMING_SOON,
@@ -81,6 +81,23 @@ function contactFields(form: FormData) {
   };
 }
 
+function safeActionError(error: unknown, fallback: string) {
+  if (error && typeof error === "object" && "digest" in error && String((error as { digest?: string }).digest).startsWith("NEXT_REDIRECT")) {
+    throw error;
+  }
+  const message = error instanceof Error ? error.message : "";
+  const code = error && typeof error === "object" && "code" in error ? String((error as { code?: string }).code ?? "") : "";
+  const detail = (code || message).replace(/postgres(ql)?:\/\/\S+/gi, "[database]").slice(0, 160);
+  console.error("auth action failed", detail);
+  if (code === "42P01" || /relation .* does not exist/i.test(message)) {
+    return { error: `${fallback} A required account table is missing. Please try again in a moment.` };
+  }
+  if (/DATABASE_URL|ECONNREFUSED|timeout|SSL|certificate/i.test(message)) {
+    return { error: `${fallback} The account service could not reach the database.` };
+  }
+  return { error: `${fallback} ${detail || "Please try again."}` };
+}
+
 export async function signupAction(_prev: ActionState, form: FormData): Promise<ActionState> {
   const name = text(form, "name");
   const email = text(form, "email").toLowerCase();
@@ -96,23 +113,28 @@ export async function signupAction(_prev: ActionState, form: FormData): Promise<
   };
   if (Object.values(fieldErrors).some(Boolean)) return fail(fieldErrors);
 
-  const ip = await clientIp();
-  if (await isRateLimited("signup", ip, email)) return { error: RATE_LIMIT_ERROR };
-  await progressiveDelay("signup", ip, email);
-  await recordAuthAttempt("signup", ip, email);
+  try {
+    await ensureDatabase();
+    const ip = await clientIp();
+    if (await isRateLimited("signup", ip, email)) return { error: RATE_LIMIT_ERROR };
+    await progressiveDelay("signup", ip, email);
+    await recordAuthAttempt("signup", ip, email);
 
-  const existing = await query("select id from users where email = $1", [email]);
-  if (existing.rowCount) {
-    return { error: "We could not create an account with those details. Try logging in, or use a different email." };
+    const existing = await query("select id from users where email = $1", [email]);
+    if (existing.rowCount) {
+      return { error: "We could not create an account with those details. Try logging in, or use a different email." };
+    }
+
+    const inserted = await query<{ id: string }>(
+      `insert into users (email, password_hash, name, phone, role, whatsapp, facebook_url, instagram_url, x_url, tiktok_url)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id`,
+      [email, await hashPassword(password), name, contacts.phone, role, contacts.whatsapp, contacts.facebook, contacts.instagram, contacts.x, contacts.tiktok],
+    );
+    await createSession(inserted.rows[0].id);
+    redirect(role === "seller" ? "/sell/profile" : "/account/profile");
+  } catch (error) {
+    return safeActionError(error, "We could not create your account.");
   }
-
-  const inserted = await query<{ id: string }>(
-    `insert into users (email, password_hash, name, phone, role, whatsapp, facebook_url, instagram_url, x_url, tiktok_url)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id`,
-    [email, await hashPassword(password), name, contacts.phone, role, contacts.whatsapp, contacts.facebook, contacts.instagram, contacts.x, contacts.tiktok],
-  );
-  await createSession(inserted.rows[0].id);
-  redirect(role === "seller" ? "/sell/profile" : "/account/profile");
 }
 
 export async function loginAction(_prev: ActionState, form: FormData): Promise<ActionState> {
@@ -124,23 +146,28 @@ export async function loginAction(_prev: ActionState, form: FormData): Promise<A
   };
   if (Object.values(fieldErrors).some(Boolean)) return fail(fieldErrors);
 
-  const ip = await clientIp();
-  if (await isRateLimited("login", ip, email)) return { error: RATE_LIMIT_ERROR };
-  await progressiveDelay("login", ip, email);
+  try {
+    await ensureDatabase();
+    const ip = await clientIp();
+    if (await isRateLimited("login", ip, email)) return { error: RATE_LIMIT_ERROR };
+    await progressiveDelay("login", ip, email);
 
-  const result = await query<{ id: string; password_hash: string; role: "farmer" | "seller" | "admin" }>(
-    "select id, password_hash, role from users where email = $1",
-    [email],
-  );
-  const user = result.rows[0];
-  if (!user || !(await verifyPassword(password, user.password_hash))) {
-    await recordAuthAttempt("login", ip, email);
-    return { error: "Email or password is incorrect." };
+    const result = await query<{ id: string; password_hash: string; role: "farmer" | "seller" | "admin" }>(
+      "select id, password_hash, role from users where email = $1",
+      [email],
+    );
+    const user = result.rows[0];
+    if (!user || !(await verifyPassword(password, user.password_hash))) {
+      await recordAuthAttempt("login", ip, email);
+      return { error: "Email or password is incorrect." };
+    }
+    await clearLoginAttempts(email);
+    await createSession(user.id);
+    const next = safeInternalPath(text(form, "next"));
+    redirect(next || homeFor(user.role));
+  } catch (error) {
+    return safeActionError(error, "We could not log you in.");
   }
-  await clearLoginAttempts(email);
-  await createSession(user.id);
-  const next = safeInternalPath(text(form, "next"));
-  redirect(next || homeFor(user.role));
 }
 
 export async function logoutAction() {
