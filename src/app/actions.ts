@@ -368,6 +368,7 @@ export async function placeSeedOrderAction(_prev: ActionState, form: FormData): 
     revalidatePath("/seeds");
     redirect(session.url);
   } catch (error) {
+    if (isRedirectError(error)) throw error;
     if (orderId) await cancelUnpaidOrder("seed", orderId, user.id).catch(() => undefined);
     if (error instanceof Error && error.message === "empty") return { error: "Your seed cart is empty." };
     if (error instanceof Error && error.message === "stock") return { error: "Some items no longer have enough stock. Update your cart and try again." };
@@ -375,7 +376,6 @@ export async function placeSeedOrderAction(_prev: ActionState, form: FormData): 
     if (error instanceof Error && error.message === "pending") {
       return { error: "You already have unpaid orders waiting. Finish or cancel those before starting another checkout." };
     }
-    if (isRedirectError(error)) throw error;
     return { error: "Checkout could not start. Please try again." };
   }
 }
@@ -542,6 +542,7 @@ export async function placeMarketOrderAction(_prev: ActionState, form: FormData)
     revalidatePath("/market/orders");
     redirect(session.url);
   } catch (error) {
+    if (isRedirectError(error)) throw error;
     if (orderId) await cancelUnpaidOrder("market", orderId, user.id).catch(() => undefined);
     if (error instanceof Error && error.message === "empty") return { error: "Your market cart is empty for this farm." };
     if (error instanceof Error && error.message === "stock") return { error: "Some produce is no longer available in that quantity. Update your cart and try again." };
@@ -550,7 +551,6 @@ export async function placeMarketOrderAction(_prev: ActionState, form: FormData)
     if (error instanceof Error && error.message === "pending") {
       return { error: "You already have unpaid orders waiting. Finish or cancel those before starting another checkout." };
     }
-    if (isRedirectError(error)) throw error;
     return { error: "Checkout could not start. Please try again." };
   }
 }
@@ -691,23 +691,23 @@ export async function startConnectOnboardingAction() {
   if (!profile.rows[0]) redirect("/sell/profile");
 
   let accountId = profile.rows[0].stripe_account_id;
-  if (!accountId) {
-    const account = await stripe.accounts.create({
-      type: "express",
-      country: "US",
-      email: user.email,
-      capabilities: {
-        card_payments: { requested: true },
-        transfers: { requested: true },
-      },
-      business_profile: { name: profile.rows[0].farm_name.slice(0, 100) },
-      metadata: { user_id: user.id },
-    });
-    accountId = account.id;
-    await query("update seller_profiles set stripe_account_id = $1, updated_at = now() where user_id = $2", [accountId, user.id]);
-  }
-
   try {
+    if (!accountId) {
+      const account = await stripe.accounts.create({
+        type: "express",
+        country: "US",
+        email: user.email,
+        capabilities: {
+          card_payments: { requested: true },
+          transfers: { requested: true },
+        },
+        business_profile: { name: profile.rows[0].farm_name.slice(0, 100) },
+        metadata: { user_id: user.id },
+      });
+      accountId = account.id;
+      await query("update seller_profiles set stripe_account_id = $1, updated_at = now() where user_id = $2", [accountId, user.id]);
+    }
+
     const origin = appOrigin();
     const link = await stripe.accountLinks.create({
       account: accountId,
@@ -718,7 +718,7 @@ export async function startConnectOnboardingAction() {
     redirect(link.url);
   } catch (error) {
     if (isRedirectError(error)) throw error;
-    redirect("/sell?connect=error");
+    redirect(connectSetupNeeded(error) ? "/sell?connect=setup" : "/sell?connect=error");
   }
 }
 
@@ -762,6 +762,11 @@ export async function savePlatformFeeAction(_prev: ActionState, form: FormData):
 
 function isRedirectError(error: unknown) {
   return Boolean(error && typeof error === "object" && "digest" in error && String((error as { digest?: string }).digest).startsWith("NEXT_REDIRECT"));
+}
+
+function connectSetupNeeded(error: unknown) {
+  const message = error instanceof Error ? error.message : "";
+  return /signed up for Connect|dashboard\.stripe\.com\/connect|platform profile/i.test(message);
 }
 
 function deliveryFields(form: FormData) {
