@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { query } from "@/lib/db";
+import { ensureDatabase, query } from "@/lib/db";
 import { cancelUnpaidBySession, markCheckoutPaid, syncConnectAccount } from "@/lib/payments";
 import { getStripe, stripeWebhookSecret } from "@/lib/stripe";
 
@@ -25,20 +25,24 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false }, { status: 400 });
   }
 
+  await ensureDatabase();
   const seen = await query("select id from stripe_events where id = $1", [event.id]);
   if (seen.rowCount) {
     return NextResponse.json({ ok: true, duplicate: true });
   }
 
   try {
+    let sessionId = "";
     if (event.type === "checkout.session.completed") {
       const session = event.data.object;
+      sessionId = session.id ?? "";
       if (session.payment_status === "paid" && session.id) {
         const intent = typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id ?? "";
         await markCheckoutPaid(session.id, intent);
       }
     } else if (event.type === "checkout.session.expired") {
       const session = event.data.object;
+      sessionId = session.id ?? "";
       if (session.id) await cancelUnpaidBySession(session.id);
     } else if (event.type === "account.updated") {
       const account = event.data.object;
@@ -46,8 +50,8 @@ export async function POST(request: Request) {
     }
 
     await query(
-      "insert into stripe_events (id, type) values ($1, $2) on conflict (id) do nothing",
-      [event.id, event.type],
+      "insert into stripe_events (id, type, session_id) values ($1, $2, $3) on conflict (id) do nothing",
+      [event.id, event.type, sessionId],
     );
     return NextResponse.json({ ok: true });
   } catch {

@@ -31,6 +31,25 @@ export function paymentStatusLabel(status: string) {
   return status;
 }
 
+export async function confirmCheckoutSession(sessionId: string) {
+  const stripe = getStripe();
+  if (!stripe || !sessionId) return false;
+  const session = await stripe.checkout.sessions.retrieve(sessionId);
+  if (session.payment_status !== "paid" || !session.id) return false;
+  const intent = typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id ?? "";
+  await markCheckoutPaid(session.id, intent);
+  return true;
+}
+
+export async function checkoutWebhookSeen(sessionId: string) {
+  if (!sessionId) return false;
+  const seen = await query(
+    "select id from stripe_events where session_id = $1 and type = 'checkout.session.completed' limit 1",
+    [sessionId],
+  );
+  return Boolean(seen.rowCount);
+}
+
 export async function markCheckoutPaid(sessionId: string, paymentIntentId: string) {
   await withTransaction(async (client) => {
     const seed = await client.query<{ id: string; payment_status: string }>(

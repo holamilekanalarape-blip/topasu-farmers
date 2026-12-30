@@ -6,7 +6,7 @@ import { requireUser } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { formatDate, formatUsd, shortId } from "@/lib/format";
 import { isUuid } from "@/lib/ids";
-import { paymentStatusLabel } from "@/lib/payments";
+import { checkoutWebhookSeen, confirmCheckoutSession, paymentStatusLabel } from "@/lib/payments";
 
 export default async function OrderDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser(["farmer"]);
@@ -15,9 +15,15 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
   const order = await query<{
     id: string; status: string; total_cents: number; delivery_name: string; delivery_phone: string;
     delivery_address: string; delivery_city: string; delivery_state: string; delivery_zip: string; payment_status: string;
-    is_sample: boolean; created_at: Date;
+    stripe_session_id: string; is_sample: boolean; created_at: Date;
   }>("select * from seed_orders where id = $1 and user_id = $2", [id, user.id]);
   if (!order.rows[0]) notFound();
+  if (order.rows[0].payment_status === "pending" && order.rows[0].stripe_session_id) {
+    await confirmCheckoutSession(order.rows[0].stripe_session_id).catch(() => false);
+    const refreshed = await query<{ payment_status: string }>("select payment_status from seed_orders where id = $1", [id]);
+    if (refreshed.rows[0]) order.rows[0].payment_status = refreshed.rows[0].payment_status;
+  }
+  const webhookSeen = order.rows[0].payment_status === "paid" ? await checkoutWebhookSeen(order.rows[0].stripe_session_id) : false;
   const items = await query<{ variety: string; crop: string; unit: string; unit_price_cents: number; quantity: number }>(
     "select variety, crop, unit, unit_price_cents, quantity from seed_order_items where order_id = $1",
     [id],
@@ -54,7 +60,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
             </form>
           </>
         ) : null}
-        {row.payment_status === "paid" ? <p className="muted">Stripe confirmed this payment.</p> : null}
+        {row.payment_status === "paid" ? <p className="muted">{webhookSeen ? "Stripe webhook confirmed this payment." : "Stripe confirmed this payment."}</p> : null}
       </div>
     </>
   );

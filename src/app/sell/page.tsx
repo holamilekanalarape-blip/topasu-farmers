@@ -10,9 +10,10 @@ import { getStripe, paymentsReady } from "@/lib/stripe";
 
 export const metadata = { title: "Seller desk" };
 
-export default async function SellPage({ searchParams }: { searchParams: Promise<{ connect?: string }> }) {
+export default async function SellPage({ searchParams }: { searchParams: Promise<{ connect?: string; code?: string }> }) {
   const user = await requireUser(["seller"]);
-  const { connect } = await searchParams;
+  const { connect, code } = await searchParams;
+  const connectCode = code && /^[a-z0-9_.]+$/i.test(code) ? code.slice(0, 80) : "";
   const profile = await query<{
     farm_name: string; city: string; state: string; bio: string; is_sample: boolean;
     stripe_account_id: string; charges_enabled: boolean; payouts_enabled: boolean; details_submitted: boolean;
@@ -65,8 +66,8 @@ export default async function SellPage({ searchParams }: { searchParams: Promise
           <>
             <p>Charges: {farm.charges_enabled ? "enabled" : "not enabled yet"}</p>
             <p>Payouts: {farm.payouts_enabled ? "enabled" : "not enabled yet"}</p>
-            {connect === "setup" ? <p className="form-error" role="alert">Stripe Connect is not ready on this test account. In the Stripe Dashboard, turn on Test mode, open Connect, finish the platform profile, then try again.</p> : null}
-            {connect === "error" ? <p className="form-error" role="alert">Stripe could not open payout setup. Confirm Connect is enabled on the Stripe account, then try again.</p> : null}
+            {connect === "setup" ? <p className="form-error" role="alert">Stripe Connect is not ready on this test account. In the Stripe Dashboard, turn on Test mode, open Connect, finish the platform profile, then try again.{connectCode ? ` Stripe code: ${connectCode}.` : ""}</p> : null}
+            {connect === "error" ? <p className="form-error" role="alert">Stripe could not open payout setup. Confirm Connect is enabled on the Stripe account, then try again.{connectCode ? ` Stripe code: ${connectCode}.` : ""}</p> : null}
             <p className="muted small">
               {farm.charges_enabled
                 ? "Buyers can pay for your listings. Open the Stripe Express dashboard to see payouts."

@@ -718,7 +718,9 @@ export async function startConnectOnboardingAction() {
     redirect(link.url);
   } catch (error) {
     if (isRedirectError(error)) throw error;
-    redirect(connectSetupNeeded(error) ? "/sell?connect=setup" : "/sell?connect=error");
+    const code = stripeFailureCode(error);
+    const setup = connectSetupNeeded(error) ? "setup" : "error";
+    redirect(code ? `/sell?connect=${setup}&code=${code}` : `/sell?connect=${setup}`);
   }
 }
 
@@ -766,7 +768,15 @@ function isRedirectError(error: unknown) {
 
 function connectSetupNeeded(error: unknown) {
   const message = error instanceof Error ? error.message : "";
-  return /signed up for Connect|dashboard\.stripe\.com\/connect|platform profile/i.test(message);
+  return /connect|platform profile|responsibilities of managing losses/i.test(message);
+}
+
+function stripeFailureCode(error: unknown) {
+  if (!error || typeof error !== "object") return "";
+  const code = "code" in error ? String((error as { code?: unknown }).code ?? "") : "";
+  const type = "type" in error ? String((error as { type?: unknown }).type ?? "") : "";
+  const value = code || type;
+  return /^[a-z0-9_.]+$/i.test(value) ? value.slice(0, 80) : "";
 }
 
 function deliveryFields(form: FormData) {
