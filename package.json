@@ -9,6 +9,7 @@
     "start": "next start -H 0.0.0.0",
     "typecheck": "tsc --noEmit",
     "test:auth-origin": "node scripts/auth-origin.test.mjs",
+    "test:checkout-redirect": "node scripts/checkout-redirect.test.mjs",
     "db:setup": "node scripts/migrate.mjs && node scripts/seed.mjs"
   },
   "dependencies": {
